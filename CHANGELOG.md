@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **`provision.nginx.proxy_paths`**: sends a path (`/ws`) and what's under it to another local process of the app, WebSockets included, e.g. a Python WebSocket server next to a PHP app.
+- **`provision.redis_maxmemory` and `provision.redis_policy`**: a fresh Redis with `allkeys-lru` could evict an app's queues. An existing Redis keeps its config, with a warning when its policy differs.
+- **`provision.pg_extensions`**: extensions created by `postgres` in the app's database; `vector` also installs pgvector.
+
 ### Fixed
 
 - **The versaWYS example lost Vue and SweetAlert2 on a deploy without frontend changes**: the production build generates them in `public/vendor/*/dist`, and they weren't in `reusable_paths`.

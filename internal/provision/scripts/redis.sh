@@ -5,7 +5,11 @@ conf=/etc/redis/redis.conf
 if package_installed "$redis_pkg"; then
     # an existing Redis keeps its config (maxmemory/eviction may matter to other apps)
     maxmem="$(redis-cli CONFIG GET maxmemory 2>/dev/null | tail -1)"
-    ok "Redis already installed — config untouched, no restart (maxmemory=${maxmem:-?})"
+    policy="$(redis-cli CONFIG GET maxmemory-policy 2>/dev/null | tail -1)"
+    ok "Redis already installed — config untouched, no restart (maxmemory=${maxmem:-?}, policy=${policy:-?})"
+    if [ -n "$policy" ] && [ "$policy" != "$REDIS_POLICY" ]; then
+        warn "this project asks maxmemory-policy ${REDIS_POLICY} (redis_policy): set it by hand if no other app needs ${policy} — redis-cli CONFIG SET maxmemory-policy ${REDIS_POLICY} && redis-cli CONFIG REWRITE"
+    fi
     service_active $redis_svc || warn "$redis_svc is not running — journalctl -u $redis_svc -n 30"
     return 0
 fi
@@ -22,8 +26,8 @@ if [ -f "$conf" ]; then
 ${bind_line}
 protected-mode yes
 port 6379
-maxmemory 256mb
-maxmemory-policy allkeys-lru
+maxmemory ${REDIS_MAXMEMORY}
+maxmemory-policy ${REDIS_POLICY}
 supervised auto
 loglevel notice
 # === end versaDeploy override ===
@@ -32,7 +36,7 @@ fi
 systemctl daemon-reload
 systemctl enable $redis_svc >/dev/null 2>&1
 if systemctl restart $redis_svc && service_active $redis_svc; then
-    ok "Redis installed (127.0.0.1, maxmemory 256mb, allkeys-lru)"
+    ok "Redis installed (127.0.0.1, maxmemory ${REDIS_MAXMEMORY}, ${REDIS_POLICY})"
 else
     journalctl -u $redis_svc -n 20 --no-pager || true
     warn "$redis_svc did not start — check: journalctl -xeu $redis_svc"

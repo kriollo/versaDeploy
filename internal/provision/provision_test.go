@@ -821,3 +821,54 @@ func TestAptWrapperOnlyWithApt(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 }
+
+// An app with a second process (a WebSocket server), a Redis holding queues and pgvector:
+// everything set from deploy.yml.
+func TestProxyPathsRedisPolicyAndExtensions(t *testing.T) {
+	v := testVars()
+	v.FrankenPHP, v.ProxyPort, v.AppService = true, 8000, "app"
+	v.ProxyPaths = []config.ProxyPath{{Path: "/ws", Port: 8083}}
+	v.Redis, v.RedisMaxmemory, v.RedisPolicy = true, "1gb", "volatile-lru"
+	v.PGExtensions = []string{"vector"}
+	if err := v.Validate([]string{"nginx", "redis", "postgres"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := RenderVhost(v, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"location = /ws {", "location ^~ /ws/ {", "proxy_pass http://127.0.0.1:8083;", "proxy_set_header Connection $versa_connection;", "proxy_read_timeout 3600s;"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("vhost misses %q", want)
+		}
+	}
+	// before the rules that would send /ws to index.php
+	if strings.Index(out, "location = /ws {") > strings.Index(out, "location = /index.php") {
+		t.Error("/ws must come before the PHP locations")
+	}
+	env := v.env()
+	for _, want := range []string{"REDIS_MAXMEMORY='1gb'", "REDIS_POLICY='volatile-lru'", "PG_EXTENSIONS='vector'"} {
+		if !strings.Contains(env, want) {
+			t.Errorf("env misses %q", want)
+		}
+	}
+	if d := testVars().env(); !strings.Contains(d, "REDIS_POLICY='allkeys-lru'") || !strings.Contains(d, "REDIS_MAXMEMORY='256mb'") {
+		t.Error("Redis defaults changed")
+	}
+	for _, bad := range []func(*Vars){
+		func(x *Vars) { x.ProxyPaths = []config.ProxyPath{{Path: "/ws {\n}", Port: 8083}} },
+		func(x *Vars) { x.ProxyPaths = []config.ProxyPath{{Path: "/ws", Port: 0}} },
+		func(x *Vars) { x.WebServer = "apache" },
+		func(x *Vars) { x.RedisPolicy = "allkeys-random; rm" },
+		func(x *Vars) { x.RedisMaxmemory = "1 gb" },
+		func(x *Vars) { x.Redis = false },
+		func(x *Vars) { x.PGExtensions = []string{"vector; drop"} },
+		func(x *Vars) { x.Database = "mariadb" },
+	} {
+		w := v
+		bad(&w)
+		if w.Validate([]string{"dirs"}) == nil {
+			t.Errorf("accepted %+v", w)
+		}
+	}
+}

@@ -226,6 +226,8 @@ The **DB backups** step installs `/usr/local/sbin/versa-backup-<project>` and a 
 | `db_name` / `db_user` | from `project` | Database and user names (letters, digits, `_`) |
 | `db_password` | - | Password for a **new** user (use `${VAR}`; never written by the TUI) |
 | `redis` / `dragonfly` / `ssl` / `ufw` / `fail2ban` / `backup` | `false` | Preselect these services (`redis` and `dragonfly` exclude each other) |
+| `redis_maxmemory` / `redis_policy` | `256mb` / `allkeys-lru` | Memory and eviction of a Redis installed by this run. Apps that keep queues or state in Redis want `volatile-lru` (only keys with a TTL are evicted) or `noeviction`. An existing Redis keeps its config: the step warns when its policy differs |
+| `pg_extensions` | `[]` | Extensions created by `postgres` in `db_name` (the app's user can't create untrusted ones). `vector` also installs pgvector (`postgresql-<major>-pgvector`) |
 | `fail2ban_ignore` | `[]` | IPs or CIDRs fail2ban never bans (office, monitoring, CI), besides localhost and the admin's IP |
 | `backup_keep` | `7` | Dumps kept |
 | `ssl_self_signed` | `false` | SSL step makes a self-signed certificate instead of asking Let's Encrypt |
@@ -245,6 +247,7 @@ The **DB backups** step installs `/usr/local/sbin/versa-backup-<project>` and a 
 | `nginx.rate` | shared zone, `10r/s` | Limit per client IP for this project (`500r/s`), in its own zone: other apps keep theirs |
 | `nginx.burst` | `50` | `limit_req` burst of this project |
 | `nginx.worker_connections` | distro's | Server-wide, only ever raised (also sets `worker_rlimit_nofile`) |
+| `nginx.proxy_paths` | `[]` | `[{path: /ws, port: 8083}]`: the path and what's under it go to another local process of the app, WebSockets included (1 h idle timeout, no rate limit), e.g. a WebSocket server next to a PHP app |
 | `on_demand_tls.ask` | - | Local URL that answers 200 for the domains allowed a certificate. Needs `frankenphp: true`; excludes the SSL step |
 | `on_demand_tls.public_paths` | - | Paths customer domains can reach; anything else answers 404 (static files under `/public/` are served) |
 | `on_demand_tls.internal` | `false` | Caddy's internal CA, for hosts without public DNS |

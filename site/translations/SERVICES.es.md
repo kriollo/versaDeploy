@@ -225,6 +225,8 @@ El paso **Backups de la base de datos** instala `/usr/local/sbin/versa-backup-<p
 | `db_name` / `db_user` | a partir de `project` | Nombres de la base de datos y del usuario (letras, dígitos, `_`) |
 | `db_password` | - | Contraseña para un usuario **nuevo** (usa `${VAR}`; la TUI nunca la escribe) |
 | `redis` / `dragonfly` / `ssl` / `ufw` / `fail2ban` / `backup` | `false` | Preseleccionar estos servicios (`redis` y `dragonfly` se excluyen entre sí) |
+| `redis_maxmemory` / `redis_policy` | `256mb` / `allkeys-lru` | Memoria y desalojo de un Redis instalado en esta corrida. Las apps que guardan colas o estado en Redis necesitan `volatile-lru` (solo se desalojan claves con TTL) o `noeviction`. Un Redis existente conserva su config: el paso avisa si su política es otra |
+| `pg_extensions` | `[]` | Extensiones que crea `postgres` en `db_name` (el usuario de la app no puede crear las no confiables). `vector` además instala pgvector (`postgresql-<major>-pgvector`) |
 | `fail2ban_ignore` | `[]` | IPs o CIDRs que fail2ban nunca bloquea (oficina, monitoreo, CI), además de localhost y la IP del administrador |
 | `backup_keep` | `7` | Respaldos que se conservan |
 | `ssl_self_signed` | `false` | El paso SSL crea un certificado autofirmado en vez de pedirlo a Let's Encrypt |
@@ -244,6 +246,7 @@ El paso **Backups de la base de datos** instala `/usr/local/sbin/versa-backup-<p
 | `nginx.rate` | zona compartida, `10r/s` | Límite por IP de este proyecto (`500r/s`), en su propia zona: las otras apps conservan el suyo |
 | `nginx.burst` | `50` | Ráfaga de `limit_req` de este proyecto |
 | `nginx.worker_connections` | el de la distro | De todo el servidor, solo sube (también ajusta `worker_rlimit_nofile`) |
+| `nginx.proxy_paths` | `[]` | `[{path: /ws, port: 8083}]`: la ruta y lo que cuelga de ella van a otro proceso local de la app, WebSocket incluido (1 h de inactividad, sin límite de peticiones), p. ej. un servidor WebSocket junto a una app PHP |
 | `on_demand_tls.ask` | - | URL local que responde 200 para los dominios con derecho a certificado. Requiere `frankenphp: true`; excluye el paso SSL |
 | `on_demand_tls.public_paths` | - | Rutas a las que llegan los dominios de clientes; lo demás responde 404 (los estáticos de `/public/` se sirven) |
 | `on_demand_tls.internal` | `false` | CA interna de Caddy, para hosts sin DNS público |

@@ -2,6 +2,7 @@ package provision
 
 import (
 	"bytes"
+	"cmp"
 	"embed"
 	"fmt"
 	"io"
@@ -84,9 +85,14 @@ type Vars struct {
 	// PythonVersion is installed next to the system Python ("" = system python3)
 	PythonVersion string
 	Redis         bool
-	Dragonfly     bool     // Redis-compatible server instead of Redis
-	FrankenPHP    bool     // PHP app runs on FrankenPHP (a service on ProxyPort) instead of PHP-FPM
-	Aliases       []string // extra server names (www.example.com, other.com)
+	Dragonfly     bool // Redis-compatible server instead of Redis
+	// RedisMaxmemory/RedisPolicy apply to a Redis installed by this run (an existing one keeps its config)
+	RedisMaxmemory string
+	RedisPolicy    string
+	PGExtensions   []string // CREATE EXTENSION as postgres in DBName ("vector" also installs pgvector)
+	ProxyPaths     []config.ProxyPath
+	FrankenPHP     bool     // PHP app runs on FrankenPHP (a service on ProxyPort) instead of PHP-FPM
+	Aliases        []string // extra server names (www.example.com, other.com)
 	// ResetDBPassword sets DBPassword on an existing DB user; by default an existing
 	// user keeps its password, so other apps using it don't lose access.
 	ResetDBPassword bool
@@ -368,11 +374,16 @@ var (
 	nginxRateRe  = regexp.MustCompile(`^[1-9][0-9]*r/[sm]$`)
 	tlsAskRe     = regexp.MustCompile(`^https?://(127\.0\.0\.1|localhost)(:[0-9]+)?/[A-Za-z0-9._~/-]*$`)
 	publicPathRe = regexp.MustCompile(`^/[A-Za-z0-9._/*-]*$`)
+	proxyPathRe  = regexp.MustCompile(`^/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`)
+	redisMemRe   = regexp.MustCompile(`^[1-9][0-9]*(mb|gb)$`)
+	pgExtRe      = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	// noeviction/volatile-*: keys without a TTL (queues, state) are never evicted
+	redisPolicies = []string{"noeviction", "allkeys-lru", "allkeys-lfu", "volatile-lru", "volatile-lfu", "volatile-ttl"}
 )
 
 // validateTuning checks provision.nginx and on_demand_tls: they reach root-installed configs.
 func (v Vars) validateTuning(steps []string) error {
-	tuned := v.NginxRate != "" || v.NginxBurst != 0 || v.NginxWorkerConnections != 0
+	tuned := v.NginxRate != "" || v.NginxBurst != 0 || v.NginxWorkerConnections != 0 || len(v.ProxyPaths) > 0
 	switch {
 	case tuned && v.WebServer != "nginx":
 		return fmt.Errorf("provision.nginx needs web_server: nginx")
@@ -382,6 +393,26 @@ func (v Vars) validateTuning(steps []string) error {
 		return fmt.Errorf("provision.nginx.burst out of range (got %d)", v.NginxBurst)
 	case v.NginxWorkerConnections != 0 && (v.NginxWorkerConnections < 512 || v.NginxWorkerConnections > 1_048_576):
 		return fmt.Errorf("provision.nginx.worker_connections must be 512-1048576 (got %d)", v.NginxWorkerConnections)
+	}
+	for _, p := range v.ProxyPaths {
+		if !proxyPathRe.MatchString(p.Path) || p.Port < 1 || p.Port > 65535 {
+			return fmt.Errorf("provision.nginx.proxy_paths: path like /ws and port 1-65535 (got %q:%d)", p.Path, p.Port)
+		}
+	}
+	switch {
+	case (v.RedisMaxmemory != "" || v.RedisPolicy != "") && !v.Redis:
+		return fmt.Errorf("provision.redis_maxmemory/redis_policy need redis: true")
+	case v.RedisMaxmemory != "" && !redisMemRe.MatchString(v.RedisMaxmemory):
+		return fmt.Errorf("provision.redis_maxmemory must look like 512mb or 2gb (got %q)", v.RedisMaxmemory)
+	case v.RedisPolicy != "" && !slices.Contains(redisPolicies, v.RedisPolicy):
+		return fmt.Errorf("provision.redis_policy must be one of %s (got %q)", strings.Join(redisPolicies, ", "), v.RedisPolicy)
+	case len(v.PGExtensions) > 0 && v.Database != "postgres":
+		return fmt.Errorf("provision.pg_extensions needs database: postgres")
+	}
+	for _, e := range v.PGExtensions {
+		if !pgExtRe.MatchString(e) {
+			return fmt.Errorf("provision.pg_extensions: invalid name %q", e)
+		}
 	}
 	t := v.OnDemandTLS
 	if t == nil {
@@ -604,6 +635,8 @@ func (v Vars) env() string {
 		{"SSH_PORT", strconv.Itoa(v.SSHPort)}, {"PUBKEY", strings.TrimSpace(v.PubKey)},
 		{"PROXY_PORT", strconv.Itoa(v.ProxyPort)},
 		{"NODE_MAJOR", v.NodeMajor}, {"INSTALL_REDIS", strconv.FormatBool(v.Redis || v.Dragonfly)},
+		{"REDIS_MAXMEMORY", cmp.Or(v.RedisMaxmemory, "256mb")}, {"REDIS_POLICY", cmp.Or(v.RedisPolicy, "allkeys-lru")},
+		{"PG_EXTENSIONS", strings.Join(v.PGExtensions, " ")},
 		{"ALIASES", strings.Join(v.Aliases, " ")}, {"BACKUP_KEEP", strconv.Itoa(v.keep())},
 		{"RESET_DB_PASSWORD", strconv.FormatBool(v.ResetDBPassword)},
 		{"PYTHON_VERSION", v.PythonVersion},

@@ -67,6 +67,17 @@ server {
         return 405;
     }
 
+{{- range .ProxyPaths}}
+
+    # provision.nginx.proxy_paths: otro proceso de la app (WebSocket incluido), sin el límite de peticiones
+    location = {{.Path}} {
+{{- template "nginx-proxy-path" .}}
+    }
+    location ^~ {{.Path}}/ {
+{{- template "nginx-proxy-path" .}}
+    }
+{{- end}}
+
     # Denegar archivos ocultos y backups (salvo ACME)
     location ^~ /.well-known/acme-challenge/ {
         allow all;
@@ -281,6 +292,21 @@ server {
         proxy_set_header Connection {{if .Upstream}}$versa_connection{{else}}"upgrade"{{end}};
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
+{{- end}}
+
+{{define "nginx-proxy-path"}}
+        proxy_pass http://127.0.0.1:{{.Port}};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $versa_connection;
+        # a WebSocket stays open: idle up to an hour (the client pings sooner)
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
 {{- end}}
 
 {{define "nginx-security"}}

@@ -105,6 +105,15 @@ type NginxTuning struct {
 	Rate              string `yaml:"rate,omitempty"`               // per client IP, e.g. "500r/s": this project's own zone
 	Burst             int    `yaml:"burst,omitempty"`              // default 50
 	WorkerConnections int    `yaml:"worker_connections,omitempty"` // server-wide: only ever raised
+	// ProxyPaths sends a path (and what is under it) to another local port, WebSockets included:
+	// a second process of the app next to the main one (e.g. /ws → a Python WebSocket server).
+	ProxyPaths []ProxyPath `yaml:"proxy_paths,omitempty"`
+}
+
+// ProxyPath is a vhost location proxied to 127.0.0.1:Port.
+type ProxyPath struct {
+	Path string `yaml:"path"` // "/ws": also matches /ws/...
+	Port int    `yaml:"port"`
 }
 
 // OnDemandTLS serves customer domains added at runtime (white-label) from a dedicated
@@ -128,8 +137,11 @@ type ProvisionConfig struct {
 	DBUser         string             `yaml:"db_user,omitempty"`
 	DBPassword     string             `yaml:"db_password,omitempty"` // use ${VAR}; the TUI never writes it
 	Redis          bool               `yaml:"redis,omitempty"`
-	Dragonfly      bool               `yaml:"dragonfly,omitempty"`  // Redis-compatible alternative (never both)
-	FrankenPHP     bool               `yaml:"frankenphp,omitempty"` // PHP app on FrankenPHP (a service behind nginx) instead of PHP-FPM
+	Dragonfly      bool               `yaml:"dragonfly,omitempty"`       // Redis-compatible alternative (never both)
+	RedisMaxmemory string             `yaml:"redis_maxmemory,omitempty"` // fresh Redis only, default 256mb
+	RedisPolicy    string             `yaml:"redis_policy,omitempty"`    // fresh Redis only, default allkeys-lru
+	PGExtensions   []string           `yaml:"pg_extensions,omitempty"`   // created by postgres in db_name (vector installs pgvector)
+	FrankenPHP     bool               `yaml:"frankenphp,omitempty"`      // PHP app on FrankenPHP (a service behind nginx) instead of PHP-FPM
 	SSL            bool               `yaml:"ssl,omitempty"`
 	SSLSelfSigned  bool               `yaml:"ssl_self_signed,omitempty"` // staging/LAN without public DNS: no Let's Encrypt
 	AdminEmail     string             `yaml:"admin_email,omitempty"`
