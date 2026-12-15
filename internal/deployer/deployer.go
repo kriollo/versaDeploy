@@ -1002,6 +1002,8 @@ func (d *Deployer) executePostDeployHooks(sshClient *ssh.Client, finalDir string
 }
 
 // executePreDeployLocal runs pre_deploy_local hooks locally; aborts deploy on failure.
+// A parallel: block runs its commands at the same time (tests and linters of a
+// repo), as in the other hooks; the deploy waits for all of them.
 func (d *Deployer) executePreDeployLocal() error {
 	if len(d.env.PreDeployLocal) == 0 {
 		return nil
@@ -1009,26 +1011,35 @@ func (d *Deployer) executePreDeployLocal() error {
 
 	d.log.Info("Running pre_deploy_local hooks...")
 	for _, hookConfig := range d.env.PreDeployLocal {
-		cmds := []string{}
 		if hookConfig.Command != "" {
-			cmds = []string{hookConfig.Command}
-		} else {
-			cmds = hookConfig.Parallel
-		}
-		for _, cmd := range cmds {
-			d.log.Info("  Local: %s", cmd)
-			var outBuf bytes.Buffer
-			c := exec.Command("sh", "-c", cmd)
-			c.Dir = d.repoPath
-			c.Stdout = &outBuf
-			c.Stderr = &outBuf
-			if err := c.Run(); err != nil {
-				d.log.Error("pre_deploy_local hook failed: %s\nOutput: %s", cmd, outBuf.String())
-				return fmt.Errorf("pre_deploy_local hook failed: %w", err)
+			if err := d.runPreDeployLocal(hookConfig.Command); err != nil {
+				return err
 			}
-			d.log.Info("  Output: %s", strings.TrimSpace(outBuf.String()))
+			continue
+		}
+		var g errgroup.Group
+		for _, cmd := range hookConfig.Parallel {
+			g.Go(func() error { return d.runPreDeployLocal(cmd) })
+		}
+		if err := g.Wait(); err != nil {
+			return err
 		}
 	}
+	return nil
+}
+
+func (d *Deployer) runPreDeployLocal(cmd string) error {
+	d.log.Info("  Local: %s", cmd)
+	var outBuf bytes.Buffer
+	c := exec.Command("sh", "-c", cmd)
+	c.Dir = d.repoPath
+	c.Stdout = &outBuf
+	c.Stderr = &outBuf
+	if err := c.Run(); err != nil {
+		d.log.Error("pre_deploy_local hook failed: %s\nOutput: %s", cmd, outBuf.String())
+		return fmt.Errorf("pre_deploy_local hook failed: %s: %w", cmd, err)
+	}
+	d.log.Info("  Output (%s): %s", cmd, strings.TrimSpace(outBuf.String()))
 	return nil
 }
 

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`pre_deploy_local` ran a `parallel:` block one command after another**: now its commands run at the same time, as in the other hooks, and the first failure aborts the deploy. A gate of tests and linters takes as long as the slowest one.
+
 ## [1.22.0] - 2026-12-15
 
 ### Added

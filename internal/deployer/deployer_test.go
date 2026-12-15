@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -473,5 +474,37 @@ func TestDeployer_SendNotification_Recovered(t *testing.T) {
 	}
 	if tail, _ := got[0]["log_tail"].(string); !strings.Contains(tail, "INFO composer install") || got[0]["chat_id"] != "-100" {
 		t.Errorf("failure payload: %v", got[0])
+	}
+}
+
+// A parallel: block of pre_deploy_local runs its commands at the same time, and one
+// failure aborts the deploy.
+func TestPreDeployLocalParallel(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not in PATH")
+	}
+	log, _ := logger.NewLogger("", false, false)
+	dir := t.TempDir()
+	d := &Deployer{log: log, repoPath: dir, env: &config.Environment{PreDeployLocal: []config.HookConfig{
+		{Parallel: []string{"sleep 1 && touch a", "sleep 1 && touch b", "sleep 1 && touch c"}},
+	}}}
+	start := time.Now()
+	if err := d.executePreDeployLocal(); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > 2500*time.Millisecond {
+		t.Errorf("3 commands of 1 s took %s: they ran one after another", took)
+	}
+	for _, f := range []string{"a", "b", "c"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Errorf("%s not run", f)
+		}
+	}
+	d.env.PreDeployLocal = []config.HookConfig{{Parallel: []string{"true", "exit 3"}}, {Command: "touch after"}}
+	if err := d.executePreDeployLocal(); err == nil {
+		t.Error("a failed command did not abort")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "after")); err == nil {
+		t.Error("hooks after a failure ran")
 	}
 }
