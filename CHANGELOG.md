@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-15
+
 ### Added
 
 - **`provision.nginx.proxy_paths`**: sends a path (`/ws`) and what's under it to another local process of the app, WebSockets included, e.g. a Python WebSocket server next to a PHP app.
