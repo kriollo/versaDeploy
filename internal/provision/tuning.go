@@ -20,10 +20,9 @@ type Tuned struct {
 	MaxWait                  string
 	FPMChildren, FPMStart    int
 	FPMMinSpare, FPMMaxSpare int
-	SharedBuffersMB          int // PostgreSQL (server_wide)
-	EffectiveCacheMB         int
-	MaintenanceMB            int
-	InnoDBMB                 int // MariaDB (server_wide)
+	DBSizes                      // server_wide
+	OPcacheMB, InternedMB    int // FrankenPHP: each project has its own OPcache
+	Share, Projects          int // % of the RAM for this project's PHP; Projects > 0: divided among them
 	ServerWide               bool
 }
 
@@ -38,24 +37,34 @@ var (
 	restoreFile = regexp.MustCompile(`^[A-Za-z0-9_]+-[0-9]{8}-[0-9]{6}\.sql\.gz$`)
 )
 
-// ComputeTuning sizes the stack for the server: cpus and memMB come from detection.
-func ComputeTuning(t config.TuningConfig, cpus, memMB int) Tuned {
+// ComputeTuning sizes the stack for the server: cpus, memMB and projects (the ones it
+// hosts) come from detection. Without a share, the projects split the RAM for PHP evenly
+// and the database, which serves them all, is sized for the whole server.
+func ComputeTuning(t config.TuningConfig, cpus, memMB, projects int) Tuned {
 	if t.Profile == "" || t.Profile == "off" || cpus < 1 || memMB < 1 {
 		return Tuned{}
 	}
-	share := 100
+	projects = max(1, projects)
+	share, dbMem := max(1, 100/projects), memMB
 	if m := shareRe.FindStringSubmatch(t.Share); m != nil {
 		share, _ = strconv.Atoi(m[1])
+		dbMem, projects = memMB*share/100, 0
 	}
 	app := memMB * share / 100
 	factor := 2
 	if t.Profile == "event" {
 		factor = 4
 	}
-	threads := max(2, min(factor*cpus, app*40/100/phpWorkerMB))
+	byRAM := app * 40 / 100 / phpWorkerMB
+	threads := max(2, min(factor*cpus, byRAM))
+	// an FPM worker blocks while the app waits for the database or an API, so it takes
+	// more of them than CPUs (FrankenPHP queues requests: max_wait)
+	children := max(2, min(2*factor*cpus, byRAM))
 	if t.PHP.MaxThreads > 0 {
-		threads = t.PHP.MaxThreads
+		threads, children = t.PHP.MaxThreads, t.PHP.MaxThreads
 	}
+	start, minSpare, maxSpare := fpmSpares(children)
+	opcache := clamp(128, app/32, 512)
 	wait := t.PHP.MaxWait
 	if wait == "" {
 		wait = "15s"
@@ -63,9 +72,9 @@ func ComputeTuning(t config.TuningConfig, cpus, memMB int) Tuned {
 	return Tuned{
 		Active: true, Profile: t.Profile, CPUs: cpus, MemMB: memMB,
 		NumThreads: max(1, min(cpus, threads)), MaxThreads: threads, MaxWait: wait,
-		FPMChildren: threads, FPMStart: max(1, threads/4), FPMMinSpare: max(1, threads/4), FPMMaxSpare: max(2, threads/2),
-		SharedBuffersMB: app * 15 / 100, EffectiveCacheMB: app / 2, MaintenanceMB: min(1024, app*5/100),
-		InnoDBMB: app * 30 / 100, ServerWide: t.Database.ServerWide,
+		FPMChildren: children, FPMStart: start, FPMMinSpare: minSpare, FPMMaxSpare: maxSpare,
+		DBSizes: sizeDB(cpus, dbMem), ServerWide: t.Database.ServerWide,
+		OPcacheMB: opcache, InternedMB: clamp(16, opcache/8, 64), Share: share, Projects: projects,
 	}
 }
 
@@ -152,7 +161,11 @@ func TunePlan(v Vars) []string {
 	if !t.Active {
 		return nil
 	}
-	out := []string{fmt.Sprintf("server: %d vCPU, %d MB · profile %s", t.CPUs, t.MemMB, t.Profile)}
+	head := fmt.Sprintf("server: %d vCPU, %d MB · profile %s · %d%% of the RAM for this project", t.CPUs, t.MemMB, t.Profile, t.Share)
+	if t.Projects > 1 {
+		head += fmt.Sprintf(" (%d projects; tuning.share sets it by hand)", t.Projects)
+	}
+	out := []string{head}
 	if v.WebServer == "nginx" {
 		out = append(out, fmt.Sprintf("[reload]   nginx: upload %s, keepalive to the app", v.UploadMax()))
 	}
@@ -161,16 +174,19 @@ func TunePlan(v Vars) []string {
 	} else if v.ProxyPort == 0 && v.PHPVersion != "" {
 		out = append(out, fmt.Sprintf("[reload]   PHP-FPM: own pool, up to %d workers", t.FPMChildren))
 	}
+	if workers := max(t.FPMChildren, t.MaxThreads); !t.ServerWide && workers > 90 && (v.Database == "postgres" || v.Database == "mariadb") {
+		out = append(out, fmt.Sprintf("warning: %d PHP workers can use up the database's connections (100 by default): add database: { server_wide: true }", workers))
+	}
 	switch v.Database {
 	case "postgres":
 		out = append(out, "[live]     PostgreSQL role "+v.DBUser+": idle transactions 60s, log queries over 500ms")
 		if t.ServerWide {
-			out = append(out, fmt.Sprintf("[others]   PostgreSQL (all apps): effective_cache_size %dMB, maintenance_work_mem %dMB", t.EffectiveCacheMB, t.MaintenanceMB),
-				fmt.Sprintf("[restart]  PostgreSQL (all apps): shared_buffers %dMB", t.SharedBuffersMB))
+			out = append(out, fmt.Sprintf("[others]   PostgreSQL (all apps): effective_cache_size %dMB, maintenance_work_mem %dMB, work_mem %dMB, SSD costs", t.EffectiveCacheMB, t.MaintenanceMB, t.WorkMemMB),
+				fmt.Sprintf("[restart]  PostgreSQL (all apps): shared_buffers %dMB, max_connections %d (only raised)", t.SharedBuffersMB, t.MaxConnections))
 		}
 	case "mariadb":
 		if t.ServerWide {
-			out = append(out, fmt.Sprintf("[others]   MariaDB (all apps): innodb_buffer_pool_size %dMB", t.InnoDBMB))
+			out = append(out, fmt.Sprintf("[others]   MariaDB (all apps): innodb_buffer_pool_size %dMB, max_connections %d (only raised)", t.InnoDBMB, t.MaxConnections))
 		}
 	}
 	return out

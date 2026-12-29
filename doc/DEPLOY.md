@@ -47,6 +47,16 @@ Every setting below lives **inside an environment** and must be indented one lev
 
 You can have several config files in one repo (e.g. one per server: `deploy_server1.yml`, `deploy_server2.yml`); see [Choosing the configuration file](CLI_REFERENCE.md#choosing-the-configuration-file).
 
+## Editor support (JSON Schema)
+
+[`deploy.schema.json`](../deploy.schema.json) describes every option: editors with a YAML language server (VS Code + YAML extension, Neovim, JetBrains...) autocomplete keys and flag typos and wrong types as you type. Add this line at the top of your `deploy.yml`:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kriollo/versaDeploy/main/deploy.schema.json
+```
+
+`versa init` writes it for you. With the schema checked out next to the file, a relative path works too: `$schema=./deploy.schema.json`.
+
 ## Environment variables in the config
 
 Before parsing, `${NAME}` and `$NAME` are replaced with the value of the environment variable on **your** machine (empty if undefined). Use it to keep secrets out of the file:
@@ -232,7 +242,7 @@ The server therefore needs Python 3 with the `venv` module (Debian/Ubuntu: `apt 
 | `web_framework`          | string | —                  | `fastapi`/`uvicorn`, `gunicorn`, `django`, `flask`.                                 |
 | `entry_point`            | string | —                  | Module file of the app (e.g. `main.py`, `api/main.py`). Required with `build_binary`. |
 | `web_host` / `web_port`  | string / int | `0.0.0.0` / `8000` | Bind address.                                                                 |
-| `web_workers`            | int    | —                  | Worker processes (uvicorn, gunicorn; Django defaults to 2, gunicorn to 4).           |
+| `web_workers`            | int    | —                  | Worker processes (uvicorn, gunicorn). Unset, gunicorn is sized on the server: 2 × CPU + 1, 512 MB of RAM each, at most 12; `WEB_CONCURRENCY` in the service sets it too.           |
 | `web_threads`            | int    | —                  | Threads per worker (gunicorn).                                                      |
 | `run_command`            | string | —                  | Replaces the generated start command.                                               |
 | `build_binary`           | bool   | `false`            | Build a standalone executable with PyInstaller (requires `entry_point` and `binary_name`). **Only when running versa on Linux**: PyInstaller can't cross-compile. |

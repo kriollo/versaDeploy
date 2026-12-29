@@ -151,7 +151,8 @@ func Defaults(env *config.Environment, project string, backends []Backend, r *Re
 		Tuning:                 p.Tuning,
 	}
 	if r != nil {
-		v.Tune = ComputeTuning(p.Tuning, r.CPUs, r.MemMB)
+		v.Tune = ComputeTuning(p.Tuning, r.CPUs, r.MemMB, r.ProjectCount(project, env.RemotePath))
+		v.CPUs, v.MemMB = r.CPUs, r.MemMB
 	}
 	if v.DeployUser == "" {
 		v.DeployUser = env.SSH.User
@@ -332,6 +333,11 @@ func ProposedServices(env *config.Environment, v Vars) []config.ServiceConfig {
 	}
 	if v.Backend == "node" {
 		s.Exec = "npm start"
+		// Express and most libraries run in development mode without it
+		if s.Environment == nil {
+			s.Environment = map[string]string{}
+		}
+		s.Environment["NODE_ENV"] = "production"
 	}
 	return []config.ServiceConfig{s}
 }

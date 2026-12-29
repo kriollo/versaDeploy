@@ -107,6 +107,8 @@ E2E (Docker with systemd, not in CI): `go test -tags e2e -v -timeout 60m ./test/
 
 `provision.tuning` (`internal/provision/tuning.go`) is off by default: `ComputeTuning` returns the zero `Tuned` and every config renders as before. `versa tune` (`cmd/versa/ops.go`) prints the plan by effect (live/reload/restart/others); `--apply` runs `scripts/tune.sh`, restarting only what `--restart` names. A tuned PHP-FPM project gets its own pool and socket (`ensure_php_pool`), written before the vhost that points at it. `versa db restore` (`scripts/restore.sh`) only targets a temporary database, and runs the dump as the deploy user's unprivileged role: that user can edit the file, so running it as postgres or root would be privilege escalation.
 
+`SizeServer` (`internal/provision/sizing.go`) sizes what a run installs, tuning or not: it fills the `SIZE_*` variables the scripts use only on a fresh install, so an existing service keeps its config. `ComputeTuning` takes the number of projects (`Report.ProjectCount`, from the vhosts): without `tuning.share` they split the RAM for PHP, and the database is sized for the whole server. gunicorn's workers are computed by `run_server.sh` on the server.
+
 ### Deploy history, tags and `on_failure`
 
 `internal/deployer/history.go`: `beginAttempt` tees the deploy's log (`logger.Tee`) into a buffer; `endAttempt` (deferred right after `connectAndLock`, so it runs while the lock is held) runs the `on_failure` hooks in `current/app` after a failure and appends the attempt to `<remote_path>/history/history.jsonl` (100 entries) + `<id>.log` (last 20, 0600). No-change runs and dry runs aren't recorded. The previous attempt's status drives the "recovered" notification. `deploy_tags` (glob) is checked on the tags at the deployed commit (`git.TagsAt`), per server in multi-deploy (`PrebuiltArtifact.Tags`). `versa history [env] [id]`, TUI Operations → `t`. `install.sh` (repo root) installs a release checking its `.sha256`; `examples/github-actions.yml` uses it.
@@ -133,5 +135,5 @@ Supports configurable `deploy_path` for binary isolation (enables multiple servi
 
 ## CI/CD
 
-- `.github/workflows/test.yml` — runs `go test -v ./...` on push/PR
+- `.github/workflows/test.yml` — tests on Linux (race detector), Windows (also runs `install.ps1`) and macOS, golangci-lint and govulncheck on push/PR. `toolchain` in `go.mod` pins the Go patch CI and releases build with: bump it when govulncheck fails on the standard library
 - `.github/workflows/release.yml` — builds binaries for Linux/Windows/Darwin × amd64/arm64 on tag push

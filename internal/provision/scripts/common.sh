@@ -63,6 +63,40 @@ fpm_umask() {
     systemctl daemon-reload
 }
 
+# size_fpm_pool FILE: the default pool of a PHP-FPM installed by this run. The distro's
+# number doesn't look at the server: 5 workers on Debian, 50 on RHEL (4 GB of RAM).
+size_fpm_pool() {
+    sed -i -e "s|^pm\s*=.*|pm = dynamic|" \
+        -e "s|^;*pm\.max_children\s*=.*|pm.max_children = ${SIZE_FPM_CHILDREN}|" \
+        -e "s|^;*pm\.start_servers\s*=.*|pm.start_servers = ${SIZE_FPM_START}|" \
+        -e "s|^;*pm\.min_spare_servers\s*=.*|pm.min_spare_servers = ${SIZE_FPM_MIN}|" \
+        -e "s|^;*pm\.max_spare_servers\s*=.*|pm.max_spare_servers = ${SIZE_FPM_MAX}|" \
+        -e "s|^;*pm\.max_requests\s*=.*|pm.max_requests = 1000|" "$1"
+    ok "PHP-FPM pool sized: up to ${SIZE_FPM_CHILDREN} workers"
+}
+
+# write_opcache_ini FILE: symlink deploys (revalidate_path=1 keys the cache by the real
+# path, so /current → releases/vN never serves the previous release's bytecode)
+write_opcache_ini() {
+    cat > "$1" <<OPCACHE_EOF
+; OPCache — producción (generado por versaDeploy)
+[opcache]
+opcache.enable=1
+opcache.enable_cli=0
+opcache.memory_consumption=${SIZE_OPCACHE}
+opcache.interned_strings_buffer=${SIZE_INTERNED}
+opcache.max_accelerated_files=30000
+opcache.validate_timestamps=0
+opcache.revalidate_freq=0
+opcache.revalidate_path=1
+opcache.save_comments=1
+opcache.huge_code_pages=0
+opcache.jit_buffer_size=64M
+opcache.jit=tracing
+OPCACHE_EOF
+    ok "OPCache configured (${SIZE_OPCACHE} MB)"
+}
+
 # SELinux (RHEL family): a persistent file context, applied now. No-op without SELinux.
 selinux_on() { command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; }
 selinux_label() { # TYPE PATTERN PATH
@@ -134,10 +168,12 @@ install_vhost() {
     # 644: the bundle files are 0600, and the deploy user's detection reads vhosts
     install -m 644 "$src" "$dst"
     if [ "$WEB_SERVER" = nginx ]; then
+        # a kernel without IPv6 makes nginx refuse the whole config
+        [ -f /proc/net/if_inet6 ] || sed -i '/^[[:space:]]*listen \[::\]:/d' "$dst"
         # 'http2 on;' needs nginx >= 1.25.1; older versions take it on the listen line
         local v; v="$(nginx -v 2>&1 | sed 's|.*/||')"
         if [ "$(printf '%s\n' "$v" 1.25.1 | sort -V | head -1)" != 1.25.1 ]; then
-            sed -i 's|^\(\s*\)http2 on;|\1# http2 on; (nginx < 1.25.1)|; s|listen 443 ssl;|listen 443 ssl http2;|' "$dst"
+            sed -i 's|^\(\s*\)http2 on;|\1# http2 on; (nginx < 1.25.1)|; s#^\(\s*listen .*443\) ssl;#\1 ssl http2;#' "$dst"
         fi
         if [ -d /etc/nginx/sites-enabled ]; then
             ln -sfn "$dst" "/etc/nginx/sites-enabled/${PROJECT_NAME}"

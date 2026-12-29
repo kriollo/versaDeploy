@@ -2,8 +2,10 @@ package lang
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -28,9 +30,11 @@ func TestRunServerScript(t *testing.T) {
 		{"fastapi uses the venv", with(func(c *config.PythonBuildConfig) { c.WebFramework = "fastapi"; c.WebWorkers = 2 }), "",
 			"exec .venv/bin/python -m uvicorn api.main:app --host 0.0.0.0 --port 8000 --workers 2\n"},
 		{"gunicorn", with(func(c *config.PythonBuildConfig) { c.WebFramework = "gunicorn"; c.WebThreads = 4 }), "",
-			"exec .venv/bin/python -m gunicorn api.main:app -w 4 -b 0.0.0.0:8000 --threads 4\n"},
+			"exec .venv/bin/python -m gunicorn api.main:app -w \"$w\" -b 0.0.0.0:8000 --threads 4\n"},
 		{"django with wsgi", with(func(c *config.PythonBuildConfig) { c.WebFramework = "django" }), "mysite.wsgi",
-			"exec .venv/bin/python -m gunicorn mysite.wsgi:application -w 2 -b 0.0.0.0:8000\n"},
+			"exec .venv/bin/python -m gunicorn mysite.wsgi:application -w \"$w\" -b 0.0.0.0:8000\n"},
+		{"web_workers wins", with(func(c *config.PythonBuildConfig) { c.WebFramework = "gunicorn"; c.WebWorkers = 3 }), "",
+			"exec .venv/bin/python -m gunicorn api.main:app -w 3 -b 0.0.0.0:8000\n"},
 		{"django without wsgi", with(func(c *config.PythonBuildConfig) { c.WebFramework = "django" }), "",
 			"exec .venv/bin/python manage.py runserver 0.0.0.0:8000 --noreload\n"},
 		{"run_command wins", with(func(c *config.PythonBuildConfig) { c.WebFramework = "django"; c.RunCommand = "./start.sh" }), "x.wsgi",
@@ -44,6 +48,35 @@ func TestRunServerScript(t *testing.T) {
 		if strings.Contains(got, "migrate") {
 			t.Errorf("%s: migrations belong in post_deploy hooks, not in the start script", tc.name)
 		}
+	}
+}
+
+// The worker count is computed by the server's shell: run that line for real.
+func TestRunServerScriptSizesWorkers(t *testing.T) {
+	if _, err := os.Stat("/proc/meminfo"); err != nil {
+		t.Skip("needs /proc")
+	}
+	script := runServerScript(config.PythonBuildConfig{VenvPath: ".venv", WebHost: "0.0.0.0", WebPort: 8000, EntryPoint: "app.py", WebFramework: "gunicorn"}, "")
+	var line string
+	for _, l := range strings.Split(script, "\n") {
+		if strings.HasPrefix(l, "w=") {
+			line = l
+		}
+	}
+	sh := func(env ...string) string {
+		cmd := exec.Command("sh", "-c", line+"\necho $w")
+		cmd.Env = append(cmd.Environ(), env...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if n, err := strconv.Atoi(sh("WEB_CONCURRENCY=")); err != nil || n < 4 || n > 12 {
+		t.Errorf("workers = %d (%v), want 4-12", n, err)
+	}
+	if got := sh("WEB_CONCURRENCY=7"); got != "7" {
+		t.Errorf("WEB_CONCURRENCY ignored: %s", got)
 	}
 }
 

@@ -4,12 +4,17 @@ package e2e
 
 import (
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/user/versaDeploy/internal/provision"
 )
 
 // provision.tuning on PHP-FPM with each web server and database: the project's own pool,
@@ -102,6 +107,49 @@ environments:
 			}
 			versaIn("", "provision", "vps", "-y")
 			versaIn("y\n", "deploy", "vps", "--initial-deploy", "--no-gui")
+			// what a new server gets with no tuning at all: services sized for it
+			wwwConf := map[string]string{"ubuntu": "/etc/php/8.4/fpm/pool.d/www.conf", "debian": "/etc/php/8.4/fpm/pool.d/www.conf", "rocky": "/etc/php-fpm.d/www.conf"}[c.name]
+			cpus, _ := strconv.Atoi(root("nproc"))
+			kb, _ := strconv.Atoi(root("awk '/^MemTotal:/{print $2}' /proc/meminfo"))
+			size := provision.SizeServer(cpus, kb/1024)
+			for _, x := range []struct{ what, cmd, want string }{
+				{"FPM pool", "sed -n 's/^pm.max_children = //p' " + wwwConf, strconv.Itoa(size.FPMChildren)},
+			} {
+				if got := root(x.cmd); got != x.want {
+					t.Errorf("%s: got %q, want %q", x.what, got, x.want)
+				}
+			}
+			if c.web == "nginx" {
+				if got := root("nginx -T 2>/dev/null | grep -c 'worker_connections 4096;'"); got != "1" {
+					t.Errorf("nginx worker_connections not raised: %s", got)
+				}
+			} else if got := root("apache2ctl -t -D DUMP_RUN_CFG >/dev/null 2>&1 && grep -h MaxRequestWorkers /etc/apache2/conf-enabled/versa-mpm.conf"); got != fmt.Sprintf("MaxRequestWorkers %d", size.ApacheWorkers) {
+				t.Errorf("Apache workers: %s", got)
+			}
+			if c.db == "postgres" {
+				got := root(`cd /tmp && sudo -u postgres psql -tA -F' ' -c "SELECT pg_size_bytes(current_setting('shared_buffers'))/1048576, pg_size_bytes(current_setting('work_mem'))/1048576, current_setting('max_connections'), current_setting('random_page_cost')"`)
+				if want := fmt.Sprintf("%d %d %d 1.1", size.DB.SharedBuffersMB, size.DB.WorkMemMB, size.DB.MaxConnections); got != want {
+					t.Errorf("PostgreSQL: got %q, want %q", got, want)
+				}
+			} else {
+				got, _ := strconv.Atoi(root(`mysql -N -e "SELECT @@innodb_buffer_pool_size DIV 1048576"`))
+				// MariaDB rounds it up to its chunk size
+				if got < size.DB.InnoDBMB || got > size.DB.InnoDBMB+256 {
+					t.Errorf("InnoDB: %d MB, want about %d", got, size.DB.InnoDBMB)
+				}
+			}
+			req, _ := http.NewRequest("GET", fmt.Sprintf("http://127.0.0.1:%d/", c.http), nil)
+			req.Host = "tn.localhost"
+			req.Header.Set("Authorization", "Bearer e2e")
+			if resp, err := http.DefaultClient.Do(req); err != nil {
+				t.Error(err)
+			} else {
+				b, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				if !strings.Contains(string(b), "auth: Bearer e2e") {
+					t.Errorf("the API token doesn't reach PHP: %q", b)
+				}
+			}
 			if plan := versaIn("", "tune", "vps"); !strings.Contains(plan, "own pool") {
 				t.Errorf("plan:\n%s", plan)
 			}

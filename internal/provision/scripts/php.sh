@@ -64,23 +64,7 @@ if [ "$PKG_MGR" != apt ]; then
     sed -i "s|^max_execution_time\s*=.*|max_execution_time = 300|" "$ini"
     sed -i "s|^expose_php\s*=.*|expose_php = Off|" "$ini"
     ok "php.ini tuned"
-    cat > /etc/php.d/99-opcache-production.ini <<'OPCACHE_EOF'
-; OPCache — producción (generado por versaDeploy)
-[opcache]
-opcache.enable=1
-opcache.enable_cli=0
-opcache.memory_consumption=128
-opcache.interned_strings_buffer=16
-opcache.max_accelerated_files=10000
-opcache.validate_timestamps=0
-opcache.revalidate_freq=0
-opcache.revalidate_path=1
-opcache.save_comments=1
-opcache.huge_code_pages=0
-opcache.jit_buffer_size=64M
-opcache.jit=tracing
-OPCACHE_EOF
-    ok "OPCache configured"
+    write_opcache_ini /etc/php.d/99-opcache-production.ini
 
     # Same socket and unit name as Debian (the vhost templates and services_reload use
     # them). /run is a tmpfs: tmpfiles.d recreates /run/php on every boot.
@@ -93,6 +77,13 @@ OPCACHE_EOF
     # listen.acl_users.
     getent group www-data >/dev/null || groupadd -r www-data
     usermod -aG www-data apache
+    size_fpm_pool /etc/php-fpm.d/www.conf
+    # SELinux: by default PHP can't open connections, not even to the database, Redis or
+    # an API on 127.0.0.1
+    if selinux_on; then
+        setsebool -P httpd_can_network_connect 1
+        ok "SELinux: httpd_can_network_connect on (PHP to the database, Redis and APIs)"
+    fi
     sed -i "s|^listen\s*=.*|listen = /run/php/php${PHP_VERSION}-fpm.sock|" /etc/php-fpm.d/www.conf
     ln -sfn /usr/lib/systemd/system/php-fpm.service "/etc/systemd/system/php${PHP_VERSION}-fpm.service"
     fpm_umask php-fpm
@@ -169,31 +160,15 @@ for ini in "/etc/php/${PHP_VERSION}/fpm/php.ini" "/etc/php/${PHP_VERSION}/cli/ph
     sed -i "s|^;*date\.timezone\s*=.*|date.timezone = ${PHP_TIMEZONE:-America/Santiago}|" "$ini"
     sed -i "s|^upload_max_filesize\s*=.*|upload_max_filesize = ${UPLOAD_MAX:-200M}|" "$ini"
     sed -i "s|^post_max_size\s*=.*|post_max_size = ${UPLOAD_MAX:-200M}|" "$ini"
-    sed -i "s|^memory_limit\s*=.*|memory_limit = 256M|" "$ini"
+    # requests only: hooks and cron jobs (migrations, reports) keep the CLI's no limit
+    case "$ini" in */fpm/*) sed -i "s|^memory_limit\s*=.*|memory_limit = 256M|" "$ini" ;; esac
     sed -i "s|^max_execution_time\s*=.*|max_execution_time = 300|" "$ini"
     sed -i "s|^expose_php\s*=.*|expose_php = Off|" "$ini"
     ok "$(basename "$(dirname "$ini")")/php.ini tuned"
 done
 
-# OPCache for zero-downtime symlink deploys: revalidate_path=1 keys the cache by the real
-# path, so /current → releases/vN never serves the previous release's bytecode.
-cat > "/etc/php/${PHP_VERSION}/fpm/conf.d/99-opcache-production.ini" <<'OPCACHE_EOF'
-; OPCache — producción (generado por versaDeploy)
-[opcache]
-opcache.enable=1
-opcache.enable_cli=0
-opcache.memory_consumption=128
-opcache.interned_strings_buffer=16
-opcache.max_accelerated_files=10000
-opcache.validate_timestamps=0
-opcache.revalidate_freq=0
-opcache.revalidate_path=1
-opcache.save_comments=1
-opcache.huge_code_pages=0
-opcache.jit_buffer_size=64M
-opcache.jit=tracing
-OPCACHE_EOF
-ok "OPCache configured"
+write_opcache_ini "/etc/php/${PHP_VERSION}/fpm/conf.d/99-opcache-production.ini"
+size_fpm_pool "/etc/php/${PHP_VERSION}/fpm/pool.d/www.conf"
 
 fpm_umask "${php_prefix}-fpm"
 systemctl enable "${php_prefix}-fpm" >/dev/null 2>&1

@@ -7,3 +7,5 @@ if (!session_start()) {
     exit("session_start failed\n");
 }
 echo 'versa-e2e php ' . PHP_VERSION . "\n";
+// Apache drops this header before PHP-FPM unless the vhost passes it
+echo 'auth: ' . ($_SERVER['HTTP_AUTHORIZATION'] ?? 'none') . "\n";

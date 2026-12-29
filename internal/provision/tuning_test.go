@@ -21,16 +21,16 @@ func TestComputeTuning(t *testing.T) {
 		{"event", 6, 16384, 24, 2457, 8192}, // the 16 GB / 6 vCPU VPS
 		{"event", 1, 1024, 4, 153, 512},     // RAM caps the workers, not the CPU
 	} {
-		got := ComputeTuning(config.TuningConfig{Profile: c.profile}, c.cpus, c.mem)
+		got := ComputeTuning(config.TuningConfig{Profile: c.profile}, c.cpus, c.mem, 1)
 		if got.MaxThreads != c.threads || got.SharedBuffersMB != c.shared || got.EffectiveCacheMB != c.eff {
 			t.Errorf("%s %d/%d: %d threads, %d shared, %d cache", c.profile, c.cpus, c.mem, got.MaxThreads, got.SharedBuffersMB, got.EffectiveCacheMB)
 		}
 	}
-	half := ComputeTuning(config.TuningConfig{Profile: "event", Share: "50%"}, 6, 16384)
+	half := ComputeTuning(config.TuningConfig{Profile: "event", Share: "50%"}, 6, 16384, 1)
 	if half.SharedBuffersMB != 1228 {
 		t.Errorf("share ignored: %d", half.SharedBuffersMB)
 	}
-	if ComputeTuning(config.TuningConfig{}, 6, 16384).Active || ComputeTuning(config.TuningConfig{Profile: "off"}, 6, 16384).Active {
+	if ComputeTuning(config.TuningConfig{}, 6, 16384, 1).Active || ComputeTuning(config.TuningConfig{Profile: "off"}, 6, 16384, 1).Active {
 		t.Error("tuning must be off by default")
 	}
 }
@@ -64,7 +64,7 @@ func TestTuningOffKeepsConfig(t *testing.T) {
 func TestTunedRender(t *testing.T) {
 	v := testVars()
 	v.Tuning = config.TuningConfig{Profile: "event", UploadMax: "1G"}
-	v.Tune = ComputeTuning(v.Tuning, 6, 16384)
+	v.Tune = ComputeTuning(v.Tuning, 6, 16384, 1)
 	fpm, err := RenderVhost(v, false)
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func TestTuneBundleRestartsOnlyWhatIsNamed(t *testing.T) {
 	v := testVars()
 	v.FrankenPHP, v.ProxyPort, v.AppService = true, 8000, "app"
 	v.Tuning = config.TuningConfig{Profile: "event"}
-	v.Tune = ComputeTuning(v.Tuning, 6, 16384)
+	v.Tune = ComputeTuning(v.Tuning, 6, 16384, 1)
 	if _, err := TuneBundle(v, []string{"sshd"}); err == nil {
 		t.Error("restarted a service it doesn't own")
 	}

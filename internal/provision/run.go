@@ -112,6 +112,7 @@ type Vars struct {
 	HSTSPreload            bool
 	Tuning                 config.TuningConfig
 	Tune                   Tuned // Tuning resolved for this server
+	CPUs, MemMB            int   // the server's: they size the services this run installs
 }
 
 // LimitZone is the limit_req zone of the vhost: the project's own when it sets a rate,
@@ -602,7 +603,9 @@ func Run(client *versassh.Client, user string, b Bundle, w io.Writer) error {
 	for name, data := range b {
 		// 0600: env holds the DB password (the dir is 0700 too)
 		if err := client.WriteRemoteFileMode(dir+"/"+name, data, 0600); err != nil {
-			client.ExecuteCommand("rm -rf " + dir)
+			if _, rmErr := client.ExecuteCommand("rm -rf " + dir); rmErr != nil {
+				return fmt.Errorf("upload %s: %w (remove %s on the server by hand: it can hold the database password)", name, err, dir)
+			}
 			return fmt.Errorf("upload %s: %w", name, err)
 		}
 	}
@@ -627,6 +630,8 @@ func SuggestedReload(v Vars) []string {
 
 func (v Vars) env() string {
 	q := versassh.ShellQuote
+	sz := SizeServer(v.CPUs, v.MemMB)
+	n := strconv.Itoa
 	kv := [][2]string{
 		{"PROJECT_NAME", v.Project}, {"DOMAIN", v.Domain}, {"WEB_SERVER", v.WebServer},
 		{"PHP_VERSION", v.PHPVersion}, {"REMOTE_PATH", path.Clean(v.RemotePath)}, {"DOC_ROOT", v.DocRootPath()},
@@ -635,7 +640,7 @@ func (v Vars) env() string {
 		{"SSH_PORT", strconv.Itoa(v.SSHPort)}, {"PUBKEY", strings.TrimSpace(v.PubKey)},
 		{"PROXY_PORT", strconv.Itoa(v.ProxyPort)},
 		{"NODE_MAJOR", v.NodeMajor}, {"INSTALL_REDIS", strconv.FormatBool(v.Redis || v.Dragonfly)},
-		{"REDIS_MAXMEMORY", cmp.Or(v.RedisMaxmemory, "256mb")}, {"REDIS_POLICY", cmp.Or(v.RedisPolicy, "allkeys-lru")},
+		{"REDIS_MAXMEMORY", cmp.Or(v.RedisMaxmemory, n(sz.CacheMB)+"mb")}, {"REDIS_POLICY", cmp.Or(v.RedisPolicy, "allkeys-lru")},
 		{"PG_EXTENSIONS", strings.Join(v.PGExtensions, " ")},
 		{"ALIASES", strings.Join(v.Aliases, " ")}, {"BACKUP_KEEP", strconv.Itoa(v.keep())},
 		{"RESET_DB_PASSWORD", strconv.FormatBool(v.ResetDBPassword)},
@@ -652,7 +657,17 @@ func (v Vars) env() string {
 		{"TUNE_FPM_MIN", strconv.Itoa(v.Tune.FPMMinSpare)}, {"TUNE_FPM_MAX", strconv.Itoa(v.Tune.FPMMaxSpare)},
 		{"TUNE_SERVER_WIDE", strconv.FormatBool(v.Tune.ServerWide)}, {"TUNE_PG_SHARED", strconv.Itoa(v.Tune.SharedBuffersMB)},
 		{"TUNE_PG_CACHE", strconv.Itoa(v.Tune.EffectiveCacheMB)}, {"TUNE_PG_MAINT", strconv.Itoa(v.Tune.MaintenanceMB)},
-		{"TUNE_INNODB", strconv.Itoa(v.Tune.InnoDBMB)},
+		{"TUNE_INNODB", n(v.Tune.InnoDBMB)},
+		{"TUNE_PG_WORK", n(v.Tune.WorkMemMB)}, {"TUNE_DB_CONNS", n(v.Tune.MaxConnections)},
+		// services installed by this run (an existing one keeps its config)
+		{"SIZE_FPM_CHILDREN", n(sz.FPMChildren)}, {"SIZE_FPM_START", n(sz.FPMStart)},
+		{"SIZE_FPM_MIN", n(sz.FPMMinSpare)}, {"SIZE_FPM_MAX", n(sz.FPMMaxSpare)},
+		{"SIZE_OPCACHE", n(sz.OPcacheMB)}, {"SIZE_INTERNED", n(sz.InternedMB)},
+		{"SIZE_PG_SHARED", n(sz.DB.SharedBuffersMB)}, {"SIZE_PG_CACHE", n(sz.DB.EffectiveCacheMB)},
+		{"SIZE_PG_MAINT", n(sz.DB.MaintenanceMB)}, {"SIZE_PG_WORK", n(sz.DB.WorkMemMB)},
+		{"SIZE_INNODB", n(sz.DB.InnoDBMB)}, {"SIZE_INNODB_LOG", n(sz.DB.InnoDBLogMB)}, {"SIZE_DB_CONNS", n(sz.DB.MaxConnections)},
+		{"SIZE_DFLY_MB", n(max(256, sz.CacheMB))}, {"SIZE_DFLY_THREADS", n(sz.CacheThreads)},
+		{"SIZE_APACHE_WORKERS", n(sz.ApacheWorkers)},
 	}
 	var s strings.Builder
 	for _, p := range kv {

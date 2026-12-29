@@ -15,16 +15,19 @@ else
         mkdir -p /etc/my.cnf.d
         cnf=/etc/my.cnf.d/99-versadeploy.cnf
     fi
-    cat > "$cnf" <<'MYCNF'
-# Generado por versaDeploy — solo conexiones locales
+    cat > "$cnf" <<MYCNF
+# Generado por versaDeploy — solo conexiones locales, memoria según el servidor
 [mysqld]
 bind-address = 127.0.0.1
 character-set-server = utf8mb4
 collation-server = utf8mb4_unicode_ci
+innodb_buffer_pool_size = ${SIZE_INNODB}M
+innodb_log_file_size = ${SIZE_INNODB_LOG}M
+max_connections = $((SIZE_DB_CONNS > 151 ? SIZE_DB_CONNS : 151))
 MYCNF
     systemctl enable mariadb >/dev/null 2>&1
     systemctl restart mariadb
-    ok "MariaDB installed (127.0.0.1, utf8mb4)"
+    ok "MariaDB installed (127.0.0.1, utf8mb4, InnoDB ${SIZE_INNODB} MB)"
 fi
 service_active "$unit" || die "$unit is not running — journalctl -u $unit -n 30"
 

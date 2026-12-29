@@ -18,7 +18,7 @@ f="$DIR/${DB_NAME}-$(date +%Y%m%d-%H%M%S).sql.gz"
 if [ "$DATABASE" = postgres ]; then
     sudo -u postgres pg_dump --no-owner "$DB_NAME"
 else
-    mysqldump --single-transaction --routines --triggers "$DB_NAME"
+    mysqldump --single-transaction --routines --triggers --events "$DB_NAME"
 fi | gzip -6 | as sh -c 'umask 077; cat > "$1"' _ "$f.tmp"
 # a dump that doesn't decompress never replaces a good one
 as sh -c 'gzip -t < "$1"' _ "$f.tmp" || { as rm -f "$f.tmp"; echo "backup FAILED: corrupt dump" >&2; exit 1; }

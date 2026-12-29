@@ -24,16 +24,16 @@ curl -fsSL --proto '=https' -o "$tmp/$f" "https://github.com/dragonflydb/dragonf
     || { rm -rf "$tmp"; die "could not download Dragonfly ${ver}"; }
 echo "${sum}  ${tmp}/${f}" | sha256sum -c --quiet >/dev/null 2>&1 || { rm -rf "$tmp"; die "Dragonfly ${f}: sha256 mismatch — not installed"; }
 # The package's flagfile listens on every interface and phones home for new versions.
-# Ours: localhost, 256 MB, evicts like allkeys-lru (same footprint as the Redis step).
-# Dragonfly needs 256 MB per thread: more memory → raise proactor_threads with it.
+# Ours: localhost, sized for the server, evicts like allkeys-lru. Dragonfly needs 256 MB
+# per thread: maxmemory and proactor_threads go up together.
 write_dfly_conf() {
     mkdir -p /etc/dragonfly
-    cat > /etc/dragonfly/dragonfly.conf <<'DFLY_EOF'
+    cat > /etc/dragonfly/dragonfly.conf <<DFLY_EOF
 # Generado por versaDeploy — solo conexiones locales
 --bind=127.0.0.1
 --port=6379
---maxmemory=256mb
---proactor_threads=1
+--maxmemory=${SIZE_DFLY_MB}mb
+--proactor_threads=${SIZE_DFLY_THREADS}
 --cache_mode=true
 --dir=/var/lib/dragonfly
 --dbfilename=dump
@@ -59,7 +59,7 @@ install -d -o dfly -g dfly -m 750 /var/lib/dragonfly /var/log/dragonfly
 systemctl daemon-reload
 systemctl enable dragonfly >/dev/null 2>&1
 if systemctl restart dragonfly && sleep 1 && service_active dragonfly; then
-    ok "Dragonfly ${ver} installed (127.0.0.1:6379, maxmemory 256mb, cache mode)"
+    ok "Dragonfly ${ver} installed (127.0.0.1:6379, maxmemory ${SIZE_DFLY_MB}mb, cache mode)"
 else
     journalctl -u dragonfly -n 20 --no-pager || true
     die "dragonfly did not start — journalctl -xeu dragonfly"

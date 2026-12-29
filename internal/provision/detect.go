@@ -198,12 +198,16 @@ func (r *Report) matchProjectSite(remotePath string) {
 		return
 	}
 	for _, s := range r.Sites {
-		if s.Root == remotePath || strings.HasPrefix(s.Root, strings.TrimSuffix(remotePath, "/")+"/") {
+		if underDir(s.Root, remotePath) {
 			r.Vhost = siteServer(s.File, r)
 			r.ProjectSite = s.File
 			return
 		}
 	}
+}
+
+func underDir(p, dir string) bool {
+	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
 }
 
 // siteServer guesses which web server owns a site file.

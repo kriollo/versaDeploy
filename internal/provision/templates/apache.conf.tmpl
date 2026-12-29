@@ -81,6 +81,8 @@ TraceEnable Off
         Options -Indexes +FollowSymLinks
         AllowOverride None
         Require all granted
+        # Sin esto Apache no le pasa a PHP la cabecera Authorization (tokens Bearer de las APIs)
+        CGIPassAuth On
 
         RewriteEngine On
         RewriteCond %{REQUEST_FILENAME} !-f

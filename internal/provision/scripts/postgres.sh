@@ -16,15 +16,24 @@ if [ -d "/etc/postgresql" ]; then pg_dir="/etc/postgresql/${pg_major}/main"; els
 
 if [ -n "$pg_fresh" ] && [ -f "$pg_dir/postgresql.conf" ]; then
     # tuning only on a server installed by this run; an existing one keeps its settings
-    sed -i "s|^#*shared_buffers\s*=.*|shared_buffers = 256MB|" "$pg_dir/postgresql.conf"
-    sed -i "s|^#*max_connections\s*=.*|max_connections = 100|" "$pg_dir/postgresql.conf"
+    # (ALTER SYSTEM, like versa tune: it goes to postgresql.auto.conf). The planner's costs
+    # are an SSD's: the defaults are a spinning disk's and avoid indexes.
+    # ponytail: assumes SSD, as every VPS; on a spinning disk reset random_page_cost
+    (cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 -q \
+        -c "ALTER SYSTEM SET shared_buffers = '${SIZE_PG_SHARED}MB'" \
+        -c "ALTER SYSTEM SET effective_cache_size = '${SIZE_PG_CACHE}MB'" \
+        -c "ALTER SYSTEM SET maintenance_work_mem = '${SIZE_PG_MAINT}MB'" \
+        -c "ALTER SYSTEM SET work_mem = '${SIZE_PG_WORK}MB'" \
+        -c "ALTER SYSTEM SET max_connections = ${SIZE_DB_CONNS}" \
+        -c "ALTER SYSTEM SET random_page_cost = 1.1" \
+        -c "ALTER SYSTEM SET effective_io_concurrency = 200")
     if grep -q "^#*password_encryption" "$pg_dir/postgresql.conf"; then
         sed -i "s|^#*password_encryption\s*=.*|password_encryption = scram-sha-256|" "$pg_dir/postgresql.conf"
     else
         echo "password_encryption = scram-sha-256" >> "$pg_dir/postgresql.conf"
     fi
     systemctl restart postgresql
-    ok "PostgreSQL ${pg_major} installed and tuned (shared_buffers=256MB, max_connections=100, scram-sha-256)"
+    ok "PostgreSQL ${pg_major} installed and tuned (shared_buffers=${SIZE_PG_SHARED}MB, max_connections=${SIZE_DB_CONNS}, scram-sha-256)"
 else
     ok "PostgreSQL ${pg_major} already installed — postgresql.conf untouched, no restart"
 fi

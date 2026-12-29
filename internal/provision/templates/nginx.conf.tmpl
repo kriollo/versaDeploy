@@ -63,7 +63,7 @@ server {
 {{- template "nginx-security" .}}
 
     # Bloqueo de métodos HTTP peligrosos
-    if ($request_method !~ ^(GET|POST|PUT|DELETE|OPTIONS|HEAD|PATCH)$) {
+    if ($request_method !~ ^(GET|POST|PUT|DELETE|OPTIONS|HEAD|PATCH|QUERY)$) {
         return 405;
     }
 
@@ -254,6 +254,7 @@ server {
 {{- if .SSL}}
     # SSL/TLS
     listen 443 ssl;
+    listen [::]:443 ssl;
     http2 on;
 
     ssl_certificate {{.CertDir}}/fullchain.pem;
@@ -265,6 +266,7 @@ server {
 # Redirección HTTP → HTTPS
 server {
     listen 80;
+    listen [::]:80;
     server_name {{.Domain}}{{range .Aliases}} {{.}}{{end}};
 
     location ^~ /.well-known/acme-challenge/ {
@@ -277,6 +279,7 @@ server {
 }
 {{- else}}
     listen 80;
+    listen [::]:80;
 }
 {{- end}}
 

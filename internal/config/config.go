@@ -138,7 +138,7 @@ type ProvisionConfig struct {
 	DBPassword     string             `yaml:"db_password,omitempty"` // use ${VAR}; the TUI never writes it
 	Redis          bool               `yaml:"redis,omitempty"`
 	Dragonfly      bool               `yaml:"dragonfly,omitempty"`       // Redis-compatible alternative (never both)
-	RedisMaxmemory string             `yaml:"redis_maxmemory,omitempty"` // fresh Redis only, default 256mb
+	RedisMaxmemory string             `yaml:"redis_maxmemory,omitempty"` // fresh Redis only, default 6% of the RAM
 	RedisPolicy    string             `yaml:"redis_policy,omitempty"`    // fresh Redis only, default allkeys-lru
 	PGExtensions   []string           `yaml:"pg_extensions,omitempty"`   // created by postgres in db_name (vector installs pgvector)
 	FrankenPHP     bool               `yaml:"frankenphp,omitempty"`      // PHP app on FrankenPHP (a service behind nginx) instead of PHP-FPM

@@ -99,10 +99,10 @@ Services that are already active are never preselected.
 | FrankenPHP | This app's PHP instead of PHP-FPM (`frankenphp: true`), next to other projects' PHP-FPM: the official static build (pinned version, sha256 checked: PHP 8.5 with pdo_pgsql/mysql, redis, intl, gd, opcache, zip…) in `/usr/local/bin`, the project's `php` for hooks and cron (`/usr/local/bin/frankenphp-php`: `frankenphp php-cli`; also the server's `php` when it has none), and the project's config `/etc/frankenphp/<project>.Caddyfile`: 127.0.0.1:`proxy_port` (default 8000), production `php_ini`, client IP and `HTTPS` from nginx. The app runs as a `services` entry (`w` proposes it) that deploys **never restart**: OPcache keys scripts by their real path (`opcache.revalidate_path`), so requests run the new release within 2 s of the switch, each one entirely in one release, and the deploy then frees the old release's scripts with `opcache_reset()` (`reload`) through the project's owner-only socket `<remote_path>/.frankenphp-opcache.sock`. No request is dropped (a FrankenPHP restart or `frankenphp reload` drops the ones in flight). The nginx vhost keeps the versaWYS/Laravel rules and serves the static files; only `/index.php` is proxied, with the original URI, and FrankenPHP runs `index.php` for every request. nginx only; x86_64 and arm64 |
 | Apache2 / Nginx | Web server + the project's vhost (from the versaWYS templates): security headers, rate limiting (nginx: 10 req/s per IP, burst 50, only on requests that reach the app — static files are never limited, also behind a proxy: Next/Nuxt chunks), caching, sensitive files blocked, `$realpath_root` for PHP. Re-running the step regenerates the vhost (with a backup) without touching the web server |
 | SSL | `certbot certonly` for the domain and the aliases that resolve to the server, then the SSL vhost. Skipped with a hint when DNS doesn't point here. With `ssl_self_signed: true` (staging, LAN, Docker): a self-signed certificate in `/etc/ssl/versa/<domain>/`, trusted by the server itself. Browsers ask to accept it; to trust it on your machine, download `fullchain.pem` (Files → `/etc/ssl/versa/<domain>/` → `d`) and import it (Fedora: `sudo trust anchor fullchain.pem`; Debian/Ubuntu: copy it to `/usr/local/share/ca-certificates/<domain>.crt` and `sudo update-ca-certificates`; Firefox: Settings → Certificates) |
-| PostgreSQL | Server + database + user, `pg_hba.conf` rule for 127.0.0.1 |
-| MariaDB / MySQL | MariaDB, or the MySQL already on the server; database (utf8mb4) + user |
-| Redis | Bound to 127.0.0.1, protected mode, `maxmemory 256mb` |
-| Dragonfly | Redis-compatible alternative (same protocol and port, multi-threaded): the official release package (pinned version, sha256 checked), bound to 127.0.0.1, `maxmemory 256mb`, `cache_mode` (evicts like `allkeys-lru`), 1 thread (Dragonfly needs 256 MB per thread: raise both together in `/etc/dragonfly/dragonfly.conf`), no version phone-home. x86_64 and arm64 (Debian/Ubuntu); x86_64 on RHEL. Apps keep using phpredis or any Redis client |
+| PostgreSQL | Server + database + user, `pg_hba.conf` rule for 127.0.0.1. A new server is sized for the hardware (§5.2) |
+| MariaDB / MySQL | MariaDB, or the MySQL already on the server; database (utf8mb4) + user. A new MariaDB is sized for the hardware (§5.2) |
+| Redis | Bound to 127.0.0.1, protected mode, `maxmemory` 6% of the RAM (64 MB to 1 GB) |
+| Dragonfly | Redis-compatible alternative (same protocol and port, multi-threaded): the official release package (pinned version, sha256 checked), bound to 127.0.0.1, `maxmemory` 6% of the RAM (256 MB to 1 GB) with one thread per 256 MB, `cache_mode` (evicts like `allkeys-lru`), no version phone-home. x86_64 and arm64 (Debian/Ubuntu); x86_64 on RHEL. Apps keep using phpredis or any Redis client |
 | Python 3 | System Python, or another version next to it (Ubuntu: deadsnakes) |
 | Node.js | The official build of the project's major in `/opt/versa/node-<major>` (checked against nodejs.org's SHASUMS256), next to other projects' majors, with corepack (pnpm, yarn). The first one becomes the server's `node`/`npm` (`/usr/local/bin`) when it has none; a server `node` of the same major is used as is |
 | Deploy user + SSH key | Creates the user, adds it to `www-data`, installs your public key |
@@ -149,6 +149,22 @@ Same steps over `dnf`, with these differences:
 - **EPEL** is enabled for nginx's headers-more module, certbot and htop (Rocky/Alma ship it; on RHEL enable it by hand).
 - **SELinux**: `remote_path` is labeled `httpd_sys_rw_content_t`, `/run/php` `httpd_var_run_t`, `~/.ssh` restored, and `httpd_can_network_connect` is set for apps behind a proxy. The e2e runs in Docker without SELinux, so check `ausearch -m avc` on a first enforcing server.
 - Upgrades: `dnf upgrade` by hand (the view's `U`/`S` are apt only).
+
+### 5.2 Sizes of a new server
+
+What a run installs is sized from the server's CPU and RAM. A service that was already there keeps its config (§6): use `versa tune` for those.
+
+| Setting | Formula | 2 vCPU / 4 GB | 4 vCPU / 8 GB |
+| :------ | :------ | ------------: | ------------: |
+| PHP-FPM workers (default pool) | `min(4 × CPU, 40% RAM / 80 MB)`, at least 5 | 8 | 16 |
+| OPcache | RAM / 32, 128 to 512 MB | 128 MB | 256 MB |
+| PostgreSQL `shared_buffers` / `work_mem` | 15% RAM / (25% RAM / connections) | 614 / 10 MB | 1228 / 20 MB |
+| MariaDB `innodb_buffer_pool_size` | 30% RAM | 1228 MB | 2457 MB |
+| Database `max_connections` | 25 × CPU, 100 to 400 (MariaDB: at least 151) | 100 | 100 |
+| Redis `maxmemory` | 6% RAM, 64 MB to 1 GB | 245 MB | 491 MB |
+| nginx `worker_connections` | fixed | 4096 | 4096 |
+| Apache `MaxRequestWorkers` | 100 × CPU, 150 to 800 | 200 | 400 |
+| gunicorn workers (`web_workers` unset) | `min(2 × CPU + 1, RAM / 512 MB, 12)` | 5 | 9 |
 
 ### Versions
 
@@ -226,7 +242,7 @@ The **DB backups** step installs `/usr/local/sbin/versa-backup-<project>` and a 
 | `db_name` / `db_user` | from `project` | Database and user names (letters, digits, `_`) |
 | `db_password` | - | Password for a **new** user (use `${VAR}`; never written by the TUI) |
 | `redis` / `dragonfly` / `ssl` / `ufw` / `fail2ban` / `backup` | `false` | Preselect these services (`redis` and `dragonfly` exclude each other) |
-| `redis_maxmemory` / `redis_policy` | `256mb` / `allkeys-lru` | Memory and eviction of a Redis installed by this run. Apps that keep queues or state in Redis want `volatile-lru` (only keys with a TTL are evicted) or `noeviction`. An existing Redis keeps its config: the step warns when its policy differs |
+| `redis_maxmemory` / `redis_policy` | 6% of the RAM / `allkeys-lru` | Memory and eviction of a Redis installed by this run. Apps that keep queues or state in Redis want `volatile-lru` (only keys with a TTL are evicted) or `noeviction`. An existing Redis keeps its config: the step warns when its policy differs |
 | `pg_extensions` | `[]` | Extensions created by `postgres` in `db_name` (the app's user can't create untrusted ones). `vector` also installs pgvector (`postgresql-<major>-pgvector`) |
 | `fail2ban_ignore` | `[]` | IPs or CIDRs fail2ban never bans (office, monitoring, CI), besides localhost and the admin's IP |
 | `backup_keep` | `7` | Dumps kept |
@@ -240,7 +256,7 @@ The **DB backups** step installs `/usr/local/sbin/versa-backup-<project>` and a 
 | `backup_upload` | - | Command that copies each dump off the server (`$BACKUP_FILE`) |
 | `hsts_preload` | `false` | Adds `includeSubDomains; preload` to HSTS (affects every subdomain) |
 | `tuning.profile` | `off` | `auto`, `small` or `event`: sizes PHP and the database from the server's CPU and RAM (`versa tune`) |
-| `tuning.share` | `100%` | Part of the server this project may use |
+| `tuning.share` | split evenly | Part of the server this project may use. Without it, the server's projects (its vhosts) split the RAM for PHP, and the database is sized for the whole server |
 | `tuning.upload_max` | `200M` | One upload limit for nginx, Apache and PHP |
 | `tuning.php.max_threads` / `max_wait` | from the profile / `15s` | Override the PHP workers and how long a request waits for one |
 | `tuning.database.server_wide` | `false` | Allow memory settings shared with other apps on the server |
@@ -295,14 +311,14 @@ services:
 | `[restart]` | Applied only when named: `--restart anima,postgresql` |
 | `[others]` | Affects other apps on the server (`server_wide`) |
 
-| Server | Profile | PHP workers | `shared_buffers` | `effective_cache_size` |
+| Server | Profile | FrankenPHP threads / FPM workers | `shared_buffers` | `effective_cache_size` |
 | :----- | :------ | ----------: | ---------------: | ---------------------: |
-| 2 vCPU / 4 GB | `small` | 4 | 614 MB | 2 GB |
-| 4 vCPU / 8 GB | `auto` | 8 | 1.2 GB | 4 GB |
-| 4 vCPU / 8 GB | `event` | 16 | 1.2 GB | 4 GB |
-| 6 vCPU / 16 GB | `event` | 24 | 2.4 GB | 8 GB |
+| 2 vCPU / 4 GB | `small` | 4 / 8 | 614 MB | 2 GB |
+| 4 vCPU / 8 GB | `auto` | 8 / 16 | 1.2 GB | 4 GB |
+| 4 vCPU / 8 GB | `event` | 16 / 32 | 1.2 GB | 4 GB |
+| 6 vCPU / 16 GB | `event` | 24 / 48 | 2.4 GB | 8 GB |
 
-PHP workers are `min(factor × CPU, 40 % of the project's RAM / 80 MB)`, with factor 2 (`small`, `auto`) or 4 (`event`). Check them against your app's memory use. With PHP-FPM a tuned project gets its own pool and socket, so other apps on the same PHP version keep their limits. Proxied apps also reuse connections from nginx (`upstream` with `keepalive`), and WebSockets keep working.
+FrankenPHP threads are `min(factor × CPU, 40 % of the project's RAM / 80 MB)`, with factor 2 (`small`, `auto`) or 4 (`event`); PHP-FPM gets twice the factor, because a worker blocks while it waits for the database. With `server_wide`, `versa tune` also sets `work_mem`, SSD planner costs and `max_connections` (only ever raised). Check them against your app's memory use. With PHP-FPM a tuned project gets its own pool and socket, so other apps on the same PHP version keep their limits. Proxied apps also reuse connections from nginx (`upstream` with `keepalive`), and WebSockets keep working.
 
 **What every project gets, with no configuration:**
 

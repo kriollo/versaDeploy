@@ -852,7 +852,7 @@ func TestProxyPathsRedisPolicyAndExtensions(t *testing.T) {
 			t.Errorf("env misses %q", want)
 		}
 	}
-	if d := testVars().env(); !strings.Contains(d, "REDIS_POLICY='allkeys-lru'") || !strings.Contains(d, "REDIS_MAXMEMORY='256mb'") {
+	if d := testVars().env(); !strings.Contains(d, "REDIS_POLICY='allkeys-lru'") || !strings.Contains(d, "REDIS_MAXMEMORY='122mb'") {
 		t.Error("Redis defaults changed")
 	}
 	for _, bad := range []func(*Vars){

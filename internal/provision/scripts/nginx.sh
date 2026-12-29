@@ -40,6 +40,9 @@ RATE_EOF
 fi
 
 if [ -n "${WEB_FRESH:-}" ]; then
+    # the distro's 768 (1024) per CPU is few for keep-alive clients, each with its proxied
+    # or FastCGI connection; ensure_nginx_conf raises it with its file limit
+    [ "${NGINX_WORKER_CONNECTIONS:-0}" -gt 0 ] || NGINX_WORKER_CONNECTIONS=4096
     systemctl enable nginx >/dev/null 2>&1
     systemctl start nginx
 fi

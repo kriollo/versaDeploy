@@ -17,8 +17,21 @@ done
 [ -n "$enabled" ] && ok "Apache2 modules enabled:$enabled"
 
 if [ -n "${WEB_FRESH:-}" ]; then
+    # workers for the server's CPUs, with mpm_event only (the package's default): a thread
+    # is cheap there, PHP runs in its own pool
+    if [ -e /etc/apache2/mods-enabled/mpm_event.load ]; then
+        cat > /etc/apache2/conf-available/versa-mpm.conf <<MPM_EOF
+# Generado por versaDeploy — según las CPU del servidor
+ServerLimit $((SIZE_APACHE_WORKERS / 25))
+ThreadsPerChild 25
+MaxRequestWorkers ${SIZE_APACHE_WORKERS}
+MaxConnectionsPerChild 10000
+MPM_EOF
+        a2enconf versa-mpm >/dev/null
+    fi
     systemctl enable apache2 >/dev/null 2>&1
-    systemctl start apache2
+    # restart: a reload can't change ServerLimit, and the package already started it
+    systemctl restart apache2
 fi
 install_site_config
 service_active apache2 || die "apache2 is not running — journalctl -u apache2 -n 30"

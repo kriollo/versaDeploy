@@ -23,9 +23,9 @@
 		php_ini max_execution_time 300
 		php_ini expose_php Off
 		php_ini opcache.enable 1
-		php_ini opcache.memory_consumption 128
-		php_ini opcache.interned_strings_buffer 16
-		php_ini opcache.max_accelerated_files 10000
+		php_ini opcache.memory_consumption {{if .Tune.Active}}{{.Tune.OPcacheMB}}{{else}}128{{end}}
+		php_ini opcache.interned_strings_buffer {{if .Tune.Active}}{{.Tune.InternedMB}}{{else}}16{{end}}
+		php_ini opcache.max_accelerated_files {{if .Tune.Active}}30000{{else}}10000{{end}}
 		# Zero-downtime deploys without restarting PHP (a restart or reload drops the
 		# requests in flight): OPcache keys scripts by their real path, so once current
 		# points to the new release (realpath cache: up to 2 s) requests run it, each one

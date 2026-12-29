@@ -232,7 +232,7 @@ Por eso el servidor necesita Python 3 con el módulo `venv` (Debian/Ubuntu: `apt
 | `web_framework`          | string | —                  | `fastapi`/`uvicorn`, `gunicorn`, `django`, `flask`.                                 |
 | `entry_point`            | string | —                  | Archivo del módulo de la app (por ejemplo `main.py`, `api/main.py`). Obligatorio con `build_binary`. |
 | `web_host` / `web_port`  | string / int | `0.0.0.0` / `8000` | Dirección donde escucha.                                                      |
-| `web_workers`            | int    | —                  | Procesos worker (uvicorn, gunicorn; Django usa 2 por defecto, gunicorn 4).          |
+| `web_workers`            | int    | —                  | Procesos worker (uvicorn, gunicorn). Sin valor, gunicorn se dimensiona en el servidor: 2 × CPU + 1, 512 MB de RAM cada uno, máximo 12; también vale `WEB_CONCURRENCY` en el servicio.          |
 | `web_threads`            | int    | —                  | Threads por worker (gunicorn).                                                      |
 | `run_command`            | string | —                  | Reemplaza el comando de inicio generado.                                            |
 | `build_binary`           | bool   | `false`            | Genera un ejecutable independiente con PyInstaller (requiere `entry_point` y `binary_name`). **Solo cuando versa corre en Linux**: PyInstaller no hace compilación cruzada. |
