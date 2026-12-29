@@ -299,6 +299,9 @@ func TestScan(t *testing.T) {
 }
 
 func TestAppDeps(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("reads the Linux server's own disk")
+	}
 	root := t.TempDir()
 	rel := filepath.Join(root, "releases", "v1", "app")
 	for name, data := range map[string]string{
@@ -410,6 +413,9 @@ func TestAlerts(t *testing.T) {
 
 // What a deploy user can do to the collector, which runs as root.
 func TestAppDepsUntrustedTree(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("reads the Linux server's own disk")
+	}
 	base := t.TempDir()
 	home, other := filepath.Join(base, "a"), filepath.Join(base, "b")
 	for _, d := range []string{filepath.Join(home, "current"), filepath.Join(other, "vendor", "composer")} {

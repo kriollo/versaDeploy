@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -67,6 +68,9 @@ func TestTuningSplitsAmongProjects(t *testing.T) {
 
 // size_fpm_pool against both distros' stock pools.
 func TestSizeFPMPool(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("server-side script")
+	}
 	common, _ := assets.ReadFile("scripts/common.sh")
 	s := string(common)
 	fn := s[strings.Index(s, "size_fpm_pool() {"):]
