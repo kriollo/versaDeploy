@@ -297,7 +297,7 @@ func rsyncBefore324(out string) bool {
 	for i := 0; i+1 < len(f); i++ {
 		if f[i] == "version" {
 			var a, b, c int
-			fmt.Sscanf(strings.TrimPrefix(f[i+1], "v"), "%d.%d.%d", &a, &b, &c)
+			_, _ = fmt.Sscanf(strings.TrimPrefix(f[i+1], "v"), "%d.%d.%d", &a, &b, &c)
 			return a < 3 || a == 3 && (b < 2 || b == 2 && c < 4)
 		}
 	}
@@ -658,8 +658,8 @@ func hexDump(data []byte, maxBytes int) string {
 				ascii[j] = '.'
 			}
 		}
-		sb.WriteString(fmt.Sprintf("  %08x  %-48s  %s\n",
-			i, strings.Join(hexParts, " "), string(ascii)))
+		fmt.Fprintf(&sb, "  %08x  %-48s  %s\n",
+			i, strings.Join(hexParts, " "), string(ascii))
 	}
 	if len(data) == maxBytes {
 		sb.WriteString(StyleMuted.Render(fmt.Sprintf("\n  … (showing first %d bytes)", maxBytes)))

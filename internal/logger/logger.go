@@ -105,8 +105,8 @@ func (l *Logger) log(level Level, format string, args ...interface{}) {
 	// Write to file as JSON
 	if l.file != nil {
 		data, _ := json.Marshal(entry)
-		l.file.Write(data)
-		l.file.Write([]byte("\n"))
+		_, _ = l.file.Write(data)
+		_, _ = l.file.Write([]byte("\n"))
 	}
 	l.mu.Unlock()
 

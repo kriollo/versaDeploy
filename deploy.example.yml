@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=./deploy.schema.json
 # versaDeploy Configuration Example
 # This file defines how and where your application is deployed.
 

@@ -148,7 +148,7 @@ var deployCmd = &cobra.Command{
 					fmt.Println("     set up on the server before proceeding.")
 					fmt.Print("     Run post_deploy hooks? [y/N]: ")
 					var answer string
-					fmt.Scanln(&answer)
+					_, _ = fmt.Scanln(&answer)
 					return strings.ToLower(strings.TrimSpace(answer)) == "y"
 				}
 			}
@@ -504,7 +504,8 @@ const buildsTemplate = `    builds:
           - ".venv"
 `
 
-var sshConfigTemplate = `project: "my-versa-project"
+var sshConfigTemplate = `# yaml-language-server: $schema=https://raw.githubusercontent.com/kriollo/versaDeploy/main/deploy.schema.json
+project: "my-versa-project"
 
 environments:
   production:
@@ -557,7 +558,8 @@ environments:
     #     env_file: ".env"                     # loaded from <remote_path>/shared/.env
 `
 
-var localConfigTemplate = `project: "my-versa-project"
+var localConfigTemplate = `# yaml-language-server: $schema=https://raw.githubusercontent.com/kriollo/versaDeploy/main/deploy.schema.json
+project: "my-versa-project"
 
 environments:
   local:
@@ -608,7 +610,7 @@ var initCmd = &cobra.Command{
 			fmt.Println("  [2] Hosting local sin SSH (genera una carpeta para subir manualmente)")
 			fmt.Print("Elige una opción [1/2]: ")
 			var answer string
-			fmt.Scanln(&answer)
+			_, _ = fmt.Scanln(&answer)
 			local = strings.TrimSpace(answer) == "2"
 		}
 

@@ -1,0 +1,497 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/kriollo/versaDeploy/main/deploy.schema.json",
+  "title": "versaDeploy configuration",
+  "description": "Configuration for versaDeploy (deploy.yml): where and how each environment is deployed. Editors with YAML language-server support (VS Code, Neovim...) autocomplete and validate the file when it starts with: # yaml-language-server: $schema=./deploy.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["project", "environments"],
+  "properties": {
+    "project": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique project identifier: it names the remote scripts, unit files, sudoers and cron entries on the server."
+    },
+    "environments": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Named deployment targets (production, staging...). Deploy one with: versa deploy <name>.",
+      "additionalProperties": { "$ref": "#/$defs/environment" }
+    }
+  },
+  "$defs": {
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "local": {
+          "type": "boolean",
+          "default": false,
+          "description": "Write a full build to local_path instead of deploying over SSH (hosting without SSH: upload the folder by FTP)."
+        },
+        "local_path": {
+          "type": "string",
+          "description": "Output directory for local deploys; replaced entirely on every deploy. Required when local is true."
+        },
+        "ssh": { "$ref": "#/$defs/ssh" },
+        "remote_path": {
+          "type": "string",
+          "description": "Absolute path on the server where the project lives. Each release goes to releases/<timestamp>/app and `current` points to the active one, e.g. /var/www/my-project/current/app/public is the web root."
+        },
+        "builds": { "$ref": "#/$defs/builds" },
+        "pre_deploy_local": { "$ref": "#/$defs/hooks" },
+        "pre_deploy_server": { "$ref": "#/$defs/hooks" },
+        "post_deploy": { "$ref": "#/$defs/hooks" },
+        "on_failure": { "$ref": "#/$defs/hooks" },
+        "deploy_tags": {
+          "type": "string",
+          "description": "Only deploy commits with a tag matching this glob pattern (e.g. \"v*\"). Empty accepts any commit.",
+          "examples": ["v*", "release-*"]
+        },
+        "services_reload": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Services to reload after the symlink switch (e.g. php-fpm, nginx, apache)."
+        },
+        "ignored_paths": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Excluded from change detection and removed from the release after building. Setting it replaces the defaults (.git, tests, node_modules/.cache, vendor/bin).",
+          "default": [".git", "tests", "node_modules/.cache", "vendor/bin"]
+        },
+        "shared_paths": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Paths that persist between releases (storage, uploads, .env...). Seeded once on the server, never overwritten."
+        },
+        "preserved_paths": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Paths kept from the previous release, overwriting the artifact."
+        },
+        "route_files": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Files whose change triggers route cache regeneration."
+        },
+        "hook_timeout": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Timeout for each hook, in seconds."
+        },
+        "deploy_timeout": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 600,
+          "description": "Global timeout for the whole deploy, in seconds."
+        },
+        "hook_execution_mode": {
+          "enum": ["before_switch", "after_switch"],
+          "deprecated": true,
+          "description": "Deprecated: use pre_deploy_local/pre_deploy_server instead. Cannot be combined with them."
+        },
+        "health_check": { "$ref": "#/$defs/health_check" },
+        "notifications": { "$ref": "#/$defs/notifications" },
+        "releases_to_keep": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 5,
+          "description": "Releases kept on the server; older ones are deleted after a deploy."
+        },
+        "upload_workers": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 4,
+          "description": "Parallel SFTP upload workers."
+        },
+        "chunk_size_mb": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 10,
+          "description": "Size of each archive chunk uploaded to the server, in MB."
+        },
+        "incremental_upload": {
+          "type": "boolean",
+          "default": false,
+          "description": "Upload only changed files over a hardlinked copy of the previous release."
+        },
+        "services": {
+          "type": ["array", "null"],
+          "description": "Long-running processes managed by the server's init system (systemd, OpenRC, SysV).",
+          "items": { "$ref": "#/$defs/service" }
+        },
+        "provision": { "$ref": "#/$defs/provision" }
+      }
+    },
+
+    "ssh": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "user", "key_path"],
+      "properties": {
+        "host": { "type": "string", "minLength": 1, "description": "Server IP or hostname." },
+        "user": { "type": "string", "minLength": 1, "description": "SSH user that deploys." },
+        "key_path": { "type": "string", "minLength": 1, "description": "Private key path (~/ is expanded on every OS). 0600 or stricter." },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 22, "description": "SSH port." },
+        "known_hosts_file": { "type": "string", "description": "Path to known_hosts (default: ~/.ssh/known_hosts)." },
+        "use_ssh_agent": { "type": "boolean", "default": false, "description": "Also try the keys loaded in the SSH agent." },
+        "legacy_algorithms": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable SHA1 key exchanges, CBC ciphers and ssh-rsa/dss host keys for very old servers (OpenSSH < 7, CentOS 5/6). Insecure: use only when required."
+        },
+        "strict_host_key": {
+          "type": "boolean",
+          "default": false,
+          "description": "Refuse to connect when the host key cannot be verified against known_hosts (default: connect with a warning)."
+        }
+      }
+    },
+
+    "builds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "php": { "$ref": "#/$defs/php_build" },
+        "go": { "$ref": "#/$defs/go_build" },
+        "frontend": { "$ref": "#/$defs/frontend_build" },
+        "python": { "$ref": "#/$defs/python_build" }
+      },
+      "description": "At least one build type must be enabled."
+    },
+
+    "php_build": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "root": { "type": "string", "description": "Subdirectory where composer.json is." },
+        "composer_command": {
+          "type": "string",
+          "default": "composer install --no-dev --optimize-autoloader --classmap-authoritative",
+          "description": "Command that installs PHP dependencies."
+        },
+        "reusable_paths": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Paths recovered from the previous release (e.g. vendor)."
+        }
+      }
+    },
+
+    "go_build": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "root": { "type": "string", "description": "Subdirectory where go.mod is." },
+        "deploy_path": { "type": "string", "default": "bin", "description": "Relative path inside the release for the compiled binary (lets several services live in one repo)." },
+        "target_os": { "type": "string", "description": "GOOS to cross-compile for (required when enabled).", "examples": ["linux"] },
+        "target_arch": { "type": "string", "description": "GOARCH to cross-compile for (required when enabled).", "examples": ["amd64", "arm64"] },
+        "binary_name": { "type": "string", "description": "Output binary name (required when enabled)." },
+        "build_flags": { "type": "string", "description": "Extra flags for go build." },
+        "cgo": { "type": "boolean", "default": false, "description": "Build with CGO_ENABLED=1 instead of a static binary." }
+      }
+    },
+
+    "frontend_build": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "root": { "type": "string", "description": "Subdirectory where package.json is." },
+        "compile_command": { "type": "string", "description": "Build command; {file} is replaced by each changed file. Required when enabled." },
+        "npm_command": { "type": "string", "default": "npm ci --only=production", "description": "Command that installs Node dependencies." },
+        "cleanup_dev_deps": { "type": "boolean", "default": false, "description": "Remove dev dependencies after the build." },
+        "production_command": { "type": "string", "description": "Production-only install command, used when cleanup_dev_deps is true (default: pnpm install --production)." },
+        "reusable_paths": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Paths recovered from the previous release (e.g. node_modules, dist)."
+        },
+        "server_install": {
+          "type": "string",
+          "description": "Install node_modules on the server instead of shipping the local ones (e.g. \"npm ci --omit=dev\"): native modules built on Windows/macOS don't run on Linux. Reused when the lockfile didn't change."
+        }
+      }
+    },
+
+    "python_build": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "root": { "type": "string", "description": "Subdirectory of the Python project within the artifact." },
+        "source_path": { "type": "string", "description": "Local source path (default: the repo root)." },
+        "deploy_path": { "type": "string", "description": "Remote deployment path; overrides the environment's remote_path." },
+        "python_command": { "type": "string", "default": "python3" },
+        "package_manager": { "enum": ["pip", "poetry", "pipenv"], "default": "pip" },
+        "requirements_file": { "type": "string", "default": "requirements.txt" },
+        "venv_path": { "type": "string", "default": ".venv" },
+        "web_server": { "type": "boolean", "default": false, "description": "Serve the app with gunicorn/uvicorn instead of running it as a plain process." },
+        "web_framework": {
+          "enum": ["auto", "django", "flask", "fastapi", "uvicorn", "gunicorn"],
+          "description": "Web framework (default: auto when web_server is true)."
+        },
+        "web_port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 8000 },
+        "web_host": { "type": "string", "default": "0.0.0.0" },
+        "web_workers": { "type": "integer", "minimum": 1, "description": "Workers (gunicorn). Default: sized on the server from its CPU and RAM." },
+        "web_threads": { "type": "integer", "minimum": 1, "description": "Threads per worker (uvicorn)." },
+        "run_command": { "type": "string", "description": "Custom command to run the app (e.g. \"python manage.py runserver\")." },
+        "stop_command": { "type": "string", "description": "Custom command to stop it." },
+        "service_name": { "type": "string", "deprecated": true, "description": "Deprecated: migrated to a services entry." },
+        "build_binary": { "type": "boolean", "default": false, "description": "Build a standalone binary with PyInstaller (Linux only)." },
+        "entry_point": { "type": "string", "description": "e.g. main.py. Required when build_binary is true." },
+        "binary_name": { "type": "string", "description": "Output binary name. Required when build_binary is true." },
+        "extra_pyinstaller_args": { "type": "string", "description": "Extra flags for PyInstaller." },
+        "websocket": { "type": "boolean", "default": false, "description": "Enable WebSocket support." },
+        "ws_protocol": { "enum": ["websocket", "socket.io", "channels"], "description": "WebSocket protocol." },
+        "ws_channel_layer": { "type": "string", "description": "Django Channels layer." },
+        "install_dev_deps": { "type": "boolean", "default": false },
+        "use_cache": { "type": "boolean", "default": false, "description": "Use pip's cache." },
+        "pypi_mirror": { "type": "string", "description": "Custom PyPI mirror URL." },
+        "torch_index": { "type": "string", "description": "PyTorch index URL (e.g. https://download.pytorch.org/whl/cpu)." },
+        "extra_requirements": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Extra requirements files to install."
+        },
+        "reusable_paths": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Paths recovered from the previous release (defaults to [venv_path])."
+        }
+      }
+    },
+
+    "hooks": {
+      "type": ["array", "null"],
+      "description": "Ordered list of hook commands, each a shell command or a block whose commands run at the same time.",
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["parallel"],
+            "properties": {
+              "parallel": {
+                "type": ["array", "null"],
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 },
+                "description": "Commands run in parallel."
+              }
+            }
+          }
+        ]
+      }
+    },
+
+    "health_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": { "type": "string", "format": "uri", "description": "URL to check after the switch (e.g. https://myapp.com/health)." },
+        "command": { "type": "string", "description": "Remote command run in the new release's app dir; exit 0 means healthy." },
+        "expected_status": { "type": "integer", "minimum": 100, "maximum": 599, "default": 200 },
+        "timeout": { "type": "integer", "minimum": 1, "default": 10, "description": "Request timeout in seconds." },
+        "retries": { "type": "integer", "minimum": 0, "default": 3 },
+        "retry_delay": { "type": "integer", "minimum": 0, "default": 2, "description": "Seconds between retries." }
+      }
+    },
+
+    "notifications": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "webhook_url": { "type": "string", "format": "uri", "description": "URL that receives a POST for deploy events (Slack, Teams, Discord, Telegram: https://api.telegram.org/bot<token>/sendMessage)." },
+        "on_success": { "type": "boolean", "default": false, "description": "Notify successful deploys." },
+        "on_failure": { "type": "boolean", "default": false, "description": "Notify failed deploys (and the next success as recovered)." },
+        "chat_id": { "type": "string", "description": "Telegram chat id." }
+      }
+    },
+
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "description": "Unit / init script name." },
+        "exec": { "type": "string", "description": "Command line. Default: derived from the go/python build." },
+        "working_dir": { "type": "string", "description": "Relative working directory (default: app, or app/<python.root>)." },
+        "user": { "type": "string", "description": "Unix user to run as (default: ssh.user; root only when deploying as root)." },
+        "env_file": { "type": "string", "description": "File under <remote_path>/shared loaded into the environment." },
+        "environment": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean"] },
+          "description": "Extra environment variables."
+        },
+        "start_wait": { "type": "integer", "minimum": 0, "default": 3, "description": "Seconds to wait before checking it is running." },
+        "stop_timeout": { "type": "integer", "minimum": 0, "default": 30, "description": "Seconds before SIGKILL on stop." },
+        "reload": { "type": "string", "description": "Command run instead of a restart while the service is up (e.g. a FrankenPHP opcache reset)." },
+        "capabilities": {
+          "type": ["array", "null"],
+          "items": { "enum": ["CAP_NET_BIND_SERVICE"] },
+          "description": "Linux capabilities granted to the service."
+        },
+        "nice": { "type": "integer", "minimum": 0, "maximum": 19, "description": "CPU priority: higher yields to the web server." },
+        "io_class": { "enum": ["best-effort", "idle"], "description": "I/O priority class." },
+        "cpu_quota": { "type": "string", "pattern": "^[1-9][0-9]*%$", "description": "systemd CPU quota, e.g. \"200%\" for two cores." },
+        "memory_max": { "type": "string", "pattern": "^[1-9][0-9]*[KMGT]?$", "description": "systemd memory limit, e.g. \"2G\"." },
+        "cpu_weight": { "type": "integer", "minimum": 1, "maximum": 10000, "description": "CPU weight among services." },
+        "graceful_stop": { "type": "boolean", "default": false },
+        "open_files": { "type": "integer", "minimum": 1024, "maximum": 1048576, "description": "LimitNOFILE." }
+      }
+    },
+
+    "provision": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Desired server stack. The Services view / `versa provision` applies it; deploys ignore it.",
+      "properties": {
+        "ssh": { "$ref": "#/$defs/provision_ssh" },
+        "domain": { "type": "string", "description": "Main domain of the vhost." },
+        "web_server": { "enum": ["apache", "nginx"] },
+        "php_version": { "type": ["string", "number"], "examples": ["8.4"] },
+        "doc_root": { "type": "string", "default": "current/app", "description": "Document root relative to remote_path." },
+        "database": { "enum": ["none", "postgres", "mariadb"] },
+        "db_name": { "type": "string" },
+        "db_user": { "type": "string" },
+        "db_password": { "type": "string", "description": "Prefer ${VAR} from the environment; the TUI never writes it." },
+        "redis": { "type": "boolean", "description": "Install Redis (never together with dragonfly)." },
+        "dragonfly": { "type": "boolean", "description": "Install Dragonfly, a Redis-compatible alternative (never together with redis)." },
+        "redis_maxmemory": { "type": "string", "description": "Fresh Redis only (default: 6% of the server's RAM, 64mb to 1gb)." },
+        "redis_policy": { "type": "string", "description": "Fresh Redis only (default allkeys-lru)." },
+        "pg_extensions": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "PostgreSQL extensions created in db_name (vector installs pgvector)."
+        },
+        "frankenphp": { "type": "boolean", "description": "Run the PHP app on FrankenPHP (a service behind nginx) instead of PHP-FPM." },
+        "ssl": { "type": "boolean", "description": "Issue a Let's Encrypt certificate." },
+        "ssl_self_signed": { "type": "boolean", "description": "Self-signed certificate for staging/LAN hosts without public DNS." },
+        "admin_email": { "type": "string", "format": "email", "description": "Let's Encrypt / certbot contact." },
+        "ufw": { "type": "boolean", "description": "Configure the UFW firewall." },
+        "fail2ban": { "type": "boolean", "description": "Ban SSH brute force and vulnerability scanners." },
+        "fail2ban_ignore": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "IPs/CIDRs never banned (office, monitoring)."
+        },
+        "deploy_user": { "type": "string", "description": "User that deploys (default: ssh.user)." },
+        "backends": {
+          "type": ["array", "null"],
+          "items": { "enum": ["php", "python", "go", "node"] },
+          "description": "Application backends to prepare on the server."
+        },
+        "proxy_port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "App port for the reverse proxy (python/go/node)." },
+        "node_major": { "type": ["string", "number"], "examples": ["22", "20"] },
+        "python_version": { "type": ["string", "number"], "description": "Installed next to the system python3 (Ubuntu: deadsnakes).", "examples": ["3.12"] },
+        "aliases": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Extra domains served by the vhost."
+        },
+        "backup": { "type": "boolean", "description": "Daily database dump timer." },
+        "backup_keep": { "type": "integer", "minimum": 1, "default": 7, "description": "Dumps kept." },
+        "packages": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Extra OS packages installed by the base step."
+        },
+        "cron": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Cron lines \"<schedule> <command>\", run as deploy_user in current/app (/etc/cron.d/versa-<project>).",
+          "examples": ["* * * * * php versaCLI app:schedule:run"]
+        },
+        "nginx": { "$ref": "#/$defs/nginx_tuning" },
+        "on_demand_tls": { "$ref": "#/$defs/on_demand_tls" },
+        "timezone": { "type": "string", "description": "Timezone for PHP and the backup timer.", "examples": ["America/Santiago"] },
+        "backup_time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "\"HH:MM\" in the configured timezone (default: midnight + random delay)." },
+        "backup_upload": { "type": "string", "description": "Command run as deploy_user with $BACKUP_FILE to copy the dump off the server." },
+        "hsts_preload": { "type": "boolean", "description": "Add includeSubDomains; preload to the HSTS header." },
+        "tuning": { "$ref": "#/$defs/tuning" }
+      }
+    },
+
+    "provision_ssh": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Overrides for the admin (root) connection used to install services. Empty fields inherit from ssh.",
+      "properties": {
+        "user": { "type": "string" },
+        "key_path": { "type": "string" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      }
+    },
+
+    "nginx_tuning": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "nginx sizing for traffic that shares an IP (an event's WiFi, mobile CGNAT).",
+      "properties": {
+        "rate": { "type": "string", "description": "Per-client-IP limit for this project's own zone, e.g. \"500r/s\".", "examples": ["500r/s"] },
+        "burst": { "type": "integer", "minimum": 0, "default": 50 },
+        "worker_connections": { "type": "integer", "minimum": 1, "description": "Server-wide: only ever raised." },
+        "proxy_paths": {
+          "type": ["array", "null"],
+          "description": "Paths proxied to another local port, WebSockets included (e.g. /ws → a Python WebSocket server).",
+          "items": { "$ref": "#/$defs/proxy_path" }
+        }
+      }
+    },
+
+    "proxy_path": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "port"],
+      "properties": {
+        "path": { "type": "string", "pattern": "^/", "description": "\"/ws\" also matches /ws/...", "examples": ["/ws"] },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      }
+    },
+
+    "on_demand_tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ask"],
+      "description": "Customer domains added at runtime (white-label) from a dedicated FrankenPHP on :443.",
+      "properties": {
+        "ask": { "type": "string", "description": "Local URL answering 200 for allowed domains." },
+        "public_paths": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "Paths proxied to the app; everything else answers 404."
+        },
+        "internal": { "type": "boolean", "description": "Use Caddy's internal CA (hosts without public DNS)." }
+      }
+    },
+
+    "tuning": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Sizes the stack from the server's CPU and RAM (versa tune). Off by default.",
+      "properties": {
+        "profile": { "enum": ["off", "auto", "small", "event"] },
+        "share": { "type": "string", "description": "Part of the server this project may use (default: the RAM for PHP split evenly among its projects).", "examples": ["100%", "50%"] },
+        "upload_max": { "type": "string", "description": "One upload limit for nginx, Apache and PHP (default 200M).", "examples": ["200M"] },
+        "php": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_threads": { "type": "integer", "minimum": 1 },
+            "max_wait": { "type": "string", "default": "15s" }
+          }
+        },
+        "database": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "server_wide": { "type": "boolean", "description": "May change memory shared with other apps." }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+version: "2"
+
+linters:
+  # errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  settings:
+    staticcheck:
+      checks:
+        - all
+        # Deprecated dependencies (the TUI's viewport API): upgrade in its own change.
+        - -SA1019
+        # User-facing messages are deliberately capitalized ("Failed to ...").
+        - -ST1005
+        # Package comments are not required in every package.
+        - -ST1000
+  exclusions:
+    # errcheck on the usual ignored errors (Close, prints, os.Remove...)
+    presets:
+      - std-error-handling
+    rules:
+      - linters: [errcheck]
+        path: _test\.go
+      - linters: [errcheck]
+        text: "Error return value of .*\\.Close`? is not checked"
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

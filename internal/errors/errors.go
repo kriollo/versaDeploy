@@ -57,13 +57,13 @@ func FormatError(err error) string {
 	var vErr *VersaError
 	if errors.As(err, &vErr) {
 		var sb strings.Builder
-		sb.WriteString(fmt.Sprintf("\n\x1b[31m[ERROR] %s\x1b[0m\n", vErr.Message))
-		sb.WriteString(fmt.Sprintf("\x1b[33mCode:\x1b[0m %s\n", vErr.Code))
+		fmt.Fprintf(&sb, "\n\x1b[31m[ERROR] %s\x1b[0m\n", vErr.Message)
+		fmt.Fprintf(&sb, "\x1b[33mCode:\x1b[0m %s\n", vErr.Code)
 		if vErr.WrappedErr != nil {
-			sb.WriteString(fmt.Sprintf("\x1b[33mDetails:\x1b[0m %v\n", vErr.WrappedErr))
+			fmt.Fprintf(&sb, "\x1b[33mDetails:\x1b[0m %v\n", vErr.WrappedErr)
 		}
 		if vErr.Suggestion != "" {
-			sb.WriteString(fmt.Sprintf("\n\x1b[32mSuggestion:\x1b[0m %s\n", vErr.Suggestion))
+			fmt.Fprintf(&sb, "\n\x1b[32mSuggestion:\x1b[0m %s\n", vErr.Suggestion)
 		}
 		return sb.String()
 	}

@@ -122,7 +122,7 @@ config, an alternative is never installed next to another).
 		if !yes {
 			fmt.Print("Proceed? [y/N]: ")
 			var answer string
-			fmt.Scanln(&answer)
+			_, _ = fmt.Scanln(&answer)
 			if strings.ToLower(strings.TrimSpace(answer)) != "y" {
 				return fmt.Errorf("cancelled")
 			}

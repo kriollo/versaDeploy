@@ -78,7 +78,7 @@ func (t *terminalModel) appendOutput(chunk string) {
 
 func (t *terminalModel) executeCommand(client *versassh.Client, cmd string) tea.Cmd {
 	t.running = true
-	t.logBuf.WriteString(fmt.Sprintf("%s $ %s\n", t.cwd, cmd))
+	fmt.Fprintf(t.logBuf, "%s $ %s\n", t.cwd, cmd)
 	t.vp.SetContent(t.logBuf.String())
 	t.vp.GotoBottom()
 
@@ -150,13 +150,6 @@ func waitForTermLine(ch <-chan string) tea.Cmd {
 			return msgTerminalDone{}
 		}
 		return msgTerminalOutput{line: line}
-	}
-}
-
-func waitForTermDone(ch <-chan error) tea.Cmd {
-	return func() tea.Msg {
-		err := <-ch
-		return msgTerminalDone{err: err}
 	}
 }
 
@@ -264,7 +257,8 @@ func tabComplete(client *versassh.Client, cwd, prefix, token string) tea.Cmd {
 func shellEscape(name string) string {
 	var b strings.Builder
 	for _, r := range name {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._-/@%+=:,", r)) {
+		safe := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._-/@%+=:,", r)
+		if !safe {
 			b.WriteByte('\\')
 		}
 		b.WriteRune(r)

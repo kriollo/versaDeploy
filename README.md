@@ -53,6 +53,12 @@ Linux and macOS (checks the binary's sha256):
 curl -fsSL https://raw.githubusercontent.com/kriollo/versaDeploy/main/install.sh | sh
 ```
 
+Windows (PowerShell, checks the binary's sha256):
+
+```powershell
+irm https://raw.githubusercontent.com/kriollo/versaDeploy/main/install.ps1 | iex
+```
+
 Or download the binary for your OS from [Releases](https://github.com/kriollo/versaDeploy/releases/latest), put it in your `PATH`, and check:
 
 ```bash

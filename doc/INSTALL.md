@@ -11,7 +11,13 @@ versa is a single binary with no dependencies. Download it from the [latest rele
 | macOS   | Intel                 | `versa_darwin_amd64`       |
 | macOS   | Apple Silicon (M1–M4) | `versa_darwin_arm64`       |
 
-## 🪟 Windows
+## 🪟 Windows: one line
+
+```powershell
+irm https://raw.githubusercontent.com/kriollo/versaDeploy/main/install.ps1 | iex
+```
+
+Downloads the latest release for your CPU (x64 or ARM64), **checks its sha256** against the release, installs it in `%LOCALAPPDATA%\Programs\versa` and adds that folder to your user `PATH` (no admin needed). `$env:VERSA_VERSION = "v1.15.0"` picks a version, `$env:VERSA_INSTALL_DIR` the folder. Or by hand:
 
 1. Download `versa_windows_amd64.exe` and rename it to `versa.exe`.
 2. Put it in a folder, e.g. `C:\versa`.

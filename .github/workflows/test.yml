@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         # versa runs on developer machines of every OS: build/shell bugs are platform-specific
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,5 +35,58 @@ jobs:
         if: runner.os == 'Linux'
         run: test -z "$(gofmt -l cmd internal)" || (gofmt -l cmd internal && exit 1)
 
+      - name: Run Tests (race detector)
+        if: runner.os == 'Linux'
+        run: go test -race -v ./...
+
       - name: Run Tests
+        if: runner.os != 'Linux'
         run: go test -v ./...
+
+      # Windows PowerShell 5.1, the one that ships with Windows. The runner's PATH entry with
+      # a %VARIABLE% must stay as it is.
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+          $key.SetValue('Path', '%USERPROFILE%\keep', 'ExpandString')
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          $path = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+          if ($path -ne "%USERPROFILE%\keep;$env:LOCALAPPDATA\Programs\versa") { throw "PATH: $path" }
+          & "$env:LOCALAPPDATA\Programs\versa\versa.exe" version
+          if ($LASTEXITCODE -ne 0) { throw 'versa.exe does not run' }
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.16.0
+
+  govulncheck:
+    name: Vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

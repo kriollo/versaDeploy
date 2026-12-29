@@ -60,7 +60,7 @@ func (f *FrontendBuilder) Build(ctx *BuilderContext) (int, bool, error) {
 		// Compile changed frontend files individually
 		for _, file := range ctx.Changeset.FrontendFiles {
 			ctx.Log.Info("Compiling frontend asset: %s", file)
-			compileCmd := strings.Replace(ctx.Config.Builds.Frontend.CompileCommand, "{file}", file, -1)
+			compileCmd := strings.ReplaceAll(ctx.Config.Builds.Frontend.CompileCommand, "{file}", file)
 			compileDir := filepath.Join(ctx.ArtifactDir, "app", ctx.Config.Builds.Frontend.ProjectRoot)
 
 			output, err := executeCommand(compileCmd, compileDir)

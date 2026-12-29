@@ -19,7 +19,7 @@ die() {
 case "$(uname -s)" in
 Linux) OS=linux ;;
 Darwin) OS=darwin ;;
-*) die "unsupported OS $(uname -s); on Windows download versa_windows_amd64.exe from https://github.com/$REPO/releases" ;;
+*) die "unsupported OS $(uname -s); on Windows run in PowerShell: irm https://raw.githubusercontent.com/$REPO/main/install.ps1 | iex" ;;
 esac
 case "$(uname -m)" in
 x86_64 | amd64) ARCH=amd64 ;;

@@ -1200,7 +1200,7 @@ func (m *appModel) handleTerminalKey(msg tea.KeyMsg) []tea.Cmd {
 					if target != "" {
 						// Resolve the path on the server and update cwd
 						resolveCmd := fmt.Sprintf("cd %s && cd %s && pwd", versassh.ShellQuote(m.terminal.cwd), target)
-						m.terminal.logBuf.WriteString(fmt.Sprintf("%s $ %s\n", m.terminal.cwd, cmd))
+						fmt.Fprintf(m.terminal.logBuf, "%s $ %s\n", m.terminal.cwd, cmd)
 						m.terminal.history = append(m.terminal.history, cmd)
 						m.terminal.histIdx = len(m.terminal.history)
 						cmds = append(cmds, resolveCd(client, resolveCmd, m.terminal.cwd))

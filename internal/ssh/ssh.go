@@ -429,7 +429,7 @@ func (c *Client) ExecuteCommandWithTimeout(cmd string, timeout time.Duration) (s
 	if timeout > 0 {
 		select {
 		case <-time.After(timeout):
-			session.Signal(ssh.SIGKILL)
+			_ = session.Signal(ssh.SIGKILL)
 			return outBuf.String(), verserrors.New(verserrors.CodeCommandTimeout, fmt.Sprintf("Remote command timed out after %v", timeout), "Increase hook_timeout (or deploy_timeout) in your environment config if this command legitimately needs more time.", nil)
 		case waitErr = <-done:
 		}
@@ -693,7 +693,6 @@ func (c *Client) AcquireLock(lockPath string) error {
 		err)
 }
 
-// ReadDir lists the contents of a remote directory via SFTP.
 // Stat follows symlinks (current → the release).
 func (c *Client) Stat(path string) (os.FileInfo, error) {
 	return c.sftpClient.Stat(path)

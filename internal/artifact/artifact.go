@@ -199,7 +199,7 @@ func (g *Generator) CompressChunkedFiltered(archivePath string, chunkSize int64,
 	if keep != nil {
 		fileCount = int64(len(keep))
 	} else {
-		filepath.WalkDir(g.artifactDir, func(path string, d os.DirEntry, err error) error {
+		_ = filepath.WalkDir(g.artifactDir, func(path string, d os.DirEntry, err error) error {
 			if err == nil && !d.IsDir() {
 				fileCount++
 			}
@@ -296,7 +296,7 @@ func (g *Generator) CompressChunkedFiltered(archivePath string, chunkSize int64,
 			if copyErr != nil {
 				return fmt.Errorf("failed to copy content for %s: %w", relPath, copyErr)
 			}
-			bar.Add(1)
+			_ = bar.Add(1)
 		}
 
 		return nil
