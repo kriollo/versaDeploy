@@ -15,7 +15,7 @@ import (
 func runDirs(t *testing.T, remotePath string) (string, error) {
 	t.Helper()
 	bash, err := exec.LookPath("bash")
-	if err != nil || runtime.GOOS == "windows" {
+	if err != nil || runtime.GOOS != "linux" {
 		t.Skip("needs bash")
 	}
 	u, err := user.Current()

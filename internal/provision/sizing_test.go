@@ -68,8 +68,8 @@ func TestTuningSplitsAmongProjects(t *testing.T) {
 
 // size_fpm_pool against both distros' stock pools.
 func TestSizeFPMPool(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("server-side script")
+	if runtime.GOOS != "linux" {
+		t.Skip("server-side script (GNU sed)")
 	}
 	common, _ := assets.ReadFile("scripts/common.sh")
 	s := string(common)
