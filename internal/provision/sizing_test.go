@@ -30,7 +30,7 @@ func TestSizeServer(t *testing.T) {
 			}
 		}
 		// PHP + InnoDB + cache + OPcache leave RAM for the OS and the app's services
-		if used := s.FPMChildren*phpWorkerMB + s.DB.InnoDBMB + s.CacheMB + s.OPcacheMB; used > c.mem*90/100 {
+		if used := s.FPMChildren*PHPWorkerMB + s.DB.InnoDBMB + s.CacheMB + s.OPcacheMB; used > c.mem*90/100 {
 			t.Errorf("%d MB server: %d MB promised", c.mem, used)
 		}
 	}

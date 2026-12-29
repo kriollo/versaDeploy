@@ -112,6 +112,10 @@ Services that are already active are never preselected.
 | Cron jobs | `provision.cron` in `/etc/cron.d/versa-<project>`: each job runs as the deploy user in `current/app` (e.g. versaWYS `app:schedule:run`). Rewritten whole on every run |
 | UFW firewall | Allows SSH (the port in use), 80 and 443 |
 | Fail2ban | Bans only unambiguous abuse, never an app's normal traffic (§6.1): failed SSH logins (`sshd` jail on the systemd journal, the SSH port in use, 5 tries in 10 min) and vulnerability scanners (`versa-scan`: 3 requests in 10 min for `.env`, `.git/`, phpMyAdmin, `vendor/phpunit`, `wp-login.php`… **that answered 404/403/444** — a path an app really serves never counts). Bans start at 1 h (scanners 1 day) and grow up to a week for repeat offenders. Bans through UFW, firewalld or nftables, whichever the server uses. Never banned: localhost, the admin's IP while provisioning, `provision.fail2ban_ignore`. One config per server (`/etc/fail2ban/jail.d/versa.conf`); a fail2ban set up by hand is left untouched |
+| System settings | `provision.swap`: a swap file when the server has none (`auto`: like the RAM, 2 to 4 GB, at most a quarter of the free disk), low swappiness, a longer connection queue and, with Redis, `overcommit_memory`. Existing swap is left alone |
+| SSH with keys only | `provision.ssh_hardening`: no password logins, root only with a key. Validated with `sshd -t` and undone if anything fails; refused when sshd uses two-factor. **Make sure everybody has a key first** |
+| Automatic security updates | `provision.auto_updates`: `unattended-upgrades` (apt) or `dnf-automatic` (dnf), only the distro's security updates. Never reboots |
+| Monitor | `provision.monitor` / `provision.alerts`: the dashboard and the alerts (§11) |
 
 ### Distro support
 
@@ -245,6 +249,14 @@ The **DB backups** step installs `/usr/local/sbin/versa-backup-<project>` and a 
 | `redis_maxmemory` / `redis_policy` | 6% of the RAM / `allkeys-lru` | Memory and eviction of a Redis installed by this run. Apps that keep queues or state in Redis want `volatile-lru` (only keys with a TTL are evicted) or `noeviction`. An existing Redis keeps its config: the step warns when its policy differs |
 | `pg_extensions` | `[]` | Extensions created by `postgres` in `db_name` (the app's user can't create untrusted ones). `vector` also installs pgvector (`postgresql-<major>-pgvector`) |
 | `fail2ban_ignore` | `[]` | IPs or CIDRs fail2ban never bans (office, monitoring, CI), besides localhost and the admin's IP |
+| `postgres_version` / `mariadb_version` | the distro's | Major PostgreSQL (`"17"`) or MariaDB (`"11.8"`) for a **fresh** install: from the projects' own repositories on apt, from the module streams or packages on dnf. An existing server is never upgraded |
+| `swap` | - | `auto` or a size (`2G`) |
+| `auto_updates` / `ssh_hardening` | `false` | See §5 |
+| `alerts` | `false` | Send the server's problems to `notifications.webhook_url` (§11) |
+| `monitor.password` | - | Turns the dashboard on. 12 to 72 characters; use `${VAR}` |
+| `monitor.port` / `user` / `language` | `9000` / `admin` / `en` | Language of the dashboard and the alerts: `en` or `es` |
+| `monitor.allow` | `[]` | IPs or CIDRs that may connect; empty: any |
+| `monitor.vulnerabilities` | `true` | Ask osv.dev about the installed packages |
 | `backup_keep` | `7` | Dumps kept |
 | `ssl_self_signed` | `false` | SSL step makes a self-signed certificate instead of asking Let's Encrypt |
 | `packages` | `[]` | Extra system packages the app needs (OCR, image tools…), installed by the base step, never upgraded. One added later makes the base step pending (`absent (missing: zbar-tools)`): Services → `I` or `versa provision <env>` installs only what's missing |
@@ -349,7 +361,40 @@ services:
 
 ---
 
-## 11. Testing
+## 11. Monitor, alerts and `versa doctor`
+
+`versa doctor <env>` checks a server from your machine and installs nothing: disk, memory, swap, overload, services down or restarting, failed deploys and backups, certificates about to expire, pending security updates and reboots, versions without support, databases open to the internet, SSH passwords, and PHP or database sizes that don't fit the server. Each finding comes with its fix. The exit code is 1 when something is critical.
+
+The monitor runs the same checks **on the server**, only if you ask for it:
+
+```yaml
+environments:
+  production:
+    notifications:
+      webhook_url: ${WEBHOOK_URL}
+    provision:
+      alerts: true                 # Slack, Discord, Telegram…
+      monitor:                     # dashboard: https://<domain>:9000
+        password: ${MONITOR_PASS}
+        allow: ["203.0.113.10"]    # optional
+```
+
+```bash
+MONITOR_PASS=… versa provision production --only monitor
+versa monitor production            # address, state and certificate
+versa monitor production --remove   # uninstalls it and its history
+```
+
+The dashboard shows CPU, memory, disk, load, network and web requests (last hour to 30 days), what needs attention, known vulnerabilities, projects with their last deploy and backup, services, databases, disks, processes, open ports, certificates and versions.
+
+- **Alerts**: a critical problem is sent once, and once more when it is solved. A service has to be down for 3 minutes, so a deploy's restart doesn't count. `alerts` works without the dashboard, and then no port is opened.
+- **Vulnerabilities**: twice a day the monitor sends the **names and versions** of the installed packages (system, Composer, npm, pip and Go binaries) to [osv.dev](https://osv.dev), nothing else. Rocky, Alma and RHEL use their own `dnf` advisories, whose details also come from osv.dev. `vulnerabilities: false` turns it off. The kernel isn't listed (any kernel has thousands of open CVEs): pending updates and reboots cover it.
+- **Security**: HTTPS only, 5 wrong passwords lock an address for 15 minutes, and only the password's hash reaches the server. The dashboard is read-only: it runs as its own unprivileged user and reads files written by the collector, which runs as root and opens no port. Set `allow` when you can: it also limits the firewall rule. If your provider has its own firewall, open the port there too.
+- **Certificate**: the domain's Let's Encrypt certificate when the server has it. Otherwise a self-signed one: the browser warns once; compare the fingerprint with the one `versa monitor` shows.
+- **One monitor per server**: each project adds itself with its own `versa provision`, and its alerts go to its own webhook. `versa provision` updates it after a versa update.
+- **Cost**: one short check per minute with low priority. History takes a few MB in `/var/lib/versa-monitor`.
+
+## 12. Testing
 
 `go test ./...` covers detection parsing, templates, bundles (`bash -n`), conflicts and the TUI view. The end-to-end test needs Docker able to run systemd containers:
 

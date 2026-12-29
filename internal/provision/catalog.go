@@ -21,6 +21,7 @@ type Service struct {
 // Catalog lists the services in install order (same order as setup-vps.sh).
 var Catalog = []Service{
 	{ID: "base", Label: "Base packages (curl, git, unzip…)"},
+	{ID: "system", Label: "Swap + kernel settings"},
 	{ID: "php", Label: "PHP-FPM + OPCache", Group: "php", Packages: []string{"php{v}-*"}, Units: []string{"php{v}-fpm"}},
 	{ID: "frankenphp", Label: "FrankenPHP (PHP app server)", Group: "php"},
 	{ID: "apache", Label: "Apache2", Group: "web", Packages: []string{"apache2", "apache2-*"}, Units: []string{"apache2"}},
@@ -39,7 +40,10 @@ var Catalog = []Service{
 	{ID: "backup", Label: "DB backups (daily timer)"},
 	{ID: "cron", Label: "Cron jobs (provision.cron)"},
 	{ID: "ufw", Label: "UFW firewall", Packages: []string{"ufw"}},
+	{ID: "ssh_hardening", Label: "SSH with keys only"},
+	{ID: "updates", Label: "Automatic security updates", Packages: []string{"unattended-upgrades"}},
 	{ID: "fail2ban", Label: "Fail2ban (SSH + scanners)", Packages: []string{"fail2ban", "fail2ban-*"}, Units: []string{"fail2ban"}},
+	{ID: "monitor", Label: "Monitor (dashboard, alerts)", Units: []string{"versa-monitor", "versa-monitor-web"}},
 }
 
 // Lookup returns the catalog entry for id.

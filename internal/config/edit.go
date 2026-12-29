@@ -16,6 +16,7 @@ import (
 func SaveProvision(path, envName string, p ProvisionConfig) error {
 	return editEnv(path, envName, func(env *yaml.Node) error {
 		p.DBPassword = ""
+		p.Monitor = nil // its password was already interpolated: the block stays as written
 		var node yaml.Node
 		if err := node.Encode(p); err != nil {
 			return err
@@ -23,6 +24,9 @@ func SaveProvision(path, envName string, p ProvisionConfig) error {
 		if old := mapGet(env, "provision"); old != nil {
 			if pw := mapGet(old, "db_password"); pw != nil {
 				node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "db_password"}, pw)
+			}
+			if m := mapGet(old, "monitor"); m != nil {
+				node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "monitor"}, m)
 			}
 		}
 		mapSet(env, "provision", &node)

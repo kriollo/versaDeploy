@@ -179,6 +179,18 @@ environments:
     #   ufw: true
     #   fail2ban: true               # bans SSH brute force and scanners, never app traffic (429, API errors, webhooks)
     #   # fail2ban_ignore: ["203.0.113.10", "10.0.0.0/8"]
+    #   # postgres_version: "17"     # or mariadb_version: "11.8"; only for a fresh install
+    #   swap: auto                   # 2 to 4 GB of swap when the server has none (or "2G")
+    #   auto_updates: true           # the distro's security updates, every day; never reboots
+    #   ssh_hardening: true          # SSH with keys only: check first that everybody has a key
+    #   alerts: true                 # disk full, service down, backup failed… to notifications.webhook_url
+    #   monitor:                     # read-only dashboard on the server: https://<domain>:9000
+    #     password: ${MONITOR_PASS}  # 12 characters or more
+    #     # port: 9000
+    #     # user: admin
+    #     # allow: ["203.0.113.10"]  # only these IPs or CIDRs may connect
+    #     # language: es             # en | es
+    #     # vulnerabilities: false   # don't ask osv.dev about the installed packages
     #   backup: true                 # daily dump to remote_path/backups; B = backup now
     #   backup_keep: 7
     #   # packages: [tesseract-ocr, poppler-utils]   # extra OS packages the app needs (base step)

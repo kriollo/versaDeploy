@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>versa monitor</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="host">versa monitor</h1>
+    <p id="about" class="muted"></p>
+  </div>
+  <form method="post" action="/logout"><button type="submit" class="plain" data-t="signout"></button></form>
+</header>
+<main>
+  <p id="stale" class="banner" role="status" hidden></p>
+  <section id="tiles" class="tiles" aria-label="Summary"></section>
+
+  <section>
+    <div class="row">
+      <h2 data-t="usage"></h2>
+      <fieldset id="ranges" class="ranges">
+        <legend class="sr" data-t="range"></legend>
+        <label><input type="radio" name="range" value="1h"><span>1 h</span></label>
+        <label><input type="radio" name="range" value="24h" checked><span>24 h</span></label>
+        <label><input type="radio" name="range" value="7d"><span data-t="d7"></span></label>
+        <label><input type="radio" name="range" value="30d"><span data-t="d30"></span></label>
+      </fieldset>
+    </div>
+    <div id="charts" class="charts"></div>
+  </section>
+
+  <section class="card" id="review">
+    <h2 data-t="findings"></h2>
+    <ul id="findings" class="findings"></ul>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <h2 data-t="vulns"></h2>
+      <div class="filters">
+        <label><span data-t="show"></span>
+          <select id="vfix"><option value="fixed" data-t="withfix"></option><option value="all" data-t="allvulns"></option></select></label>
+        <label><span data-t="where"></span> <select id="vsource"></select></label>
+      </div>
+    </div>
+    <p id="vnote" class="muted"></p>
+    <div id="vtable"></div>
+  </section>
+
+  <div class="two">
+    <section class="card"><h2 data-t="apps"></h2><div id="apps"></div></section>
+    <section class="card"><h2 data-t="services"></h2><div id="services"></div></section>
+    <section class="card"><h2 data-t="databases"></h2><div id="databases"></div></section>
+    <section class="card"><h2 data-t="disks"></h2><div id="disks"></div></section>
+    <section class="card"><h2 data-t="processes"></h2><div id="processes"></div></section>
+    <section class="card"><h2 data-t="security"></h2><div id="security"></div></section>
+    <section class="card"><h2 data-t="ports"></h2><div id="ports"></div></section>
+    <section class="card"><h2 data-t="versions"></h2><div id="versions"></div></section>
+  </div>
+</main>
+<div id="tip" class="tip" role="presentation" hidden></div>
+</body>
+</html>

@@ -26,6 +26,7 @@ import (
 	"github.com/user/versaDeploy/internal/fsutil"
 	"github.com/user/versaDeploy/internal/git"
 	"github.com/user/versaDeploy/internal/logger"
+	"github.com/user/versaDeploy/internal/notify"
 	"github.com/user/versaDeploy/internal/provision"
 	"github.com/user/versaDeploy/internal/ssh"
 	"github.com/user/versaDeploy/internal/state"
@@ -1772,17 +1773,7 @@ func (d *Deployer) sendNotification(releaseVersion, commit string, deployErr err
 	if logTail != "" {
 		text += "\n```\n" + logTail + "\n```"
 	}
-	if r := []rune(text); len(r) > 3900 { // Telegram's limit is 4096, Discord's 2000 for content
-		text = string(r[:3900]) + "…"
-	}
-	content := text
-	if r := []rune(content); len(r) > 1900 {
-		content = string(r[:1900]) + "…"
-	}
-
-	payload := map[string]interface{}{
-		"text":        text,
-		"content":     content,
+	err := notify.Send(n.WebhookURL, n.ChatID, text, map[string]any{
 		"project":     d.cfg.Project,
 		"environment": d.envName,
 		"release":     releaseVersion,
@@ -1793,31 +1784,12 @@ func (d *Deployer) sendNotification(releaseVersion, commit string, deployErr err
 		"timestamp":   time.Now().UTC().Format(time.RFC3339),
 		"tags":        d.tags,
 		"log_tail":    logTail,
-	}
-	if n.ChatID != "" { // Telegram sendMessage; other fields are ignored there
-		payload["chat_id"] = n.ChatID
-	}
-
-	body, err := json.Marshal(payload)
-	if err != nil {
-		d.log.Warn("Failed to marshal notification payload: %v", err)
-		return
-	}
-
-	// No redirects: the payload (with remote error output) goes only to the URL configured.
-	httpClient := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := httpClient.Post(d.env.Notifications.WebhookURL, "application/json", bytes.NewReader(body))
+	})
 	if err != nil {
 		d.log.Warn("Failed to send deployment notification: %v", err)
 		return
 	}
-	resp.Body.Close()
-
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		d.log.Info("Deployment notification sent (%s)", status)
-	} else {
-		d.log.Warn("Deployment notification returned status %d", resp.StatusCode)
-	}
+	d.log.Info("Deployment notification sent (%s)", status)
 }
 
 // RollbackTo rolls back to a specific release version

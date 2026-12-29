@@ -49,7 +49,8 @@ jobs:
           # The internal build name is just 'versa' or 'versa.exe' as requested
           RELEASE_NAME="versa_${{ matrix.goos }}_${{ matrix.goarch }}$([ "${{ matrix.goos }}" = "windows" ] && echo ".exe" || echo "")"
 
-          go build -v -ldflags "-X github.com/user/versaDeploy/internal/version.Version=${TAG}" -o "dist/${RELEASE_NAME}" ./cmd/versa
+          # static: the same binary is the monitor on any server
+          CGO_ENABLED=0 go build -v -ldflags "-X github.com/user/versaDeploy/internal/version.Version=${TAG}" -o "dist/${RELEASE_NAME}" ./cmd/versa
           sha256sum "dist/${RELEASE_NAME}" > "dist/${RELEASE_NAME}.sha256"
 
       - name: Upload Artifacts

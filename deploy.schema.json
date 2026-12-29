@@ -372,6 +372,26 @@
         "ssl_self_signed": { "type": "boolean", "description": "Self-signed certificate for staging/LAN hosts without public DNS." },
         "admin_email": { "type": "string", "format": "email", "description": "Let's Encrypt / certbot contact." },
         "ufw": { "type": "boolean", "description": "Configure the UFW firewall." },
+        "postgres_version": { "type": ["string", "number"], "examples": ["17"], "description": "Major version for a fresh PostgreSQL (default: the distro's)." },
+        "mariadb_version": { "type": ["string", "number"], "examples": ["11.8"], "description": "Version for a fresh MariaDB (default: the distro's)." },
+        "swap": { "type": "string", "examples": ["auto", "2G"], "description": "Swap file (auto: 2 to 4 GB, like the RAM) when the server has none, plus kernel settings." },
+        "auto_updates": { "type": "boolean", "description": "Install the distro's security updates every day (never reboots)." },
+        "ssh_hardening": { "type": "boolean", "description": "SSH with keys only: no password logins." },
+        "alerts": { "type": "boolean", "description": "Send server problems (disk, services, backups, certificates) to notifications.webhook_url." },
+        "monitor": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["password"],
+          "description": "Optional read-only dashboard served by the server over HTTPS.",
+          "properties": {
+            "port": { "type": "integer", "minimum": 1024, "maximum": 65535, "default": 9000 },
+            "user": { "type": "string", "default": "admin" },
+            "password": { "type": "string", "description": "12 to 72 characters. Use ${VAR}: only its hash reaches the server." },
+            "allow": { "type": ["array", "null"], "items": { "type": "string" }, "description": "IPs or CIDRs that may connect (default: any)." },
+            "language": { "enum": ["en", "es"], "default": "en", "description": "Dashboard and alerts." },
+            "vulnerabilities": { "type": "boolean", "default": true, "description": "Ask osv.dev about the installed packages (sends names and versions)." }
+          }
+        },
         "fail2ban": { "type": "boolean", "description": "Ban SSH brute force and vulnerability scanners." },
         "fail2ban_ignore": {
           "type": ["array", "null"],

@@ -30,6 +30,11 @@ func (v Vars) Apply(p config.ProvisionConfig, selected []string, backends []Back
 	p.UFW = p.UFW || has("ufw")
 	p.Fail2ban = p.Fail2ban || has("fail2ban")
 	p.Backup = p.Backup || has("backup")
+	p.SSHHardening = p.SSHHardening || has("ssh_hardening")
+	p.AutoUpdates = p.AutoUpdates || has("updates")
+	if has("system") && p.Swap == "" {
+		p.Swap = "auto"
+	}
 	p.Aliases, p.BackupKeep, p.PythonVersion = v.Aliases, v.BackupKeep, v.PythonVersion
 	p.Backends = nil
 	for _, b := range backends {

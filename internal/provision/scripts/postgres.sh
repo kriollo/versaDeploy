@@ -1,10 +1,40 @@
-pg_fresh=""
-if package_installed postgresql || package_installed postgresql-server; then pg_fresh=""; else pg_fresh=1; fi
-if [ "$PKG_MGR" = apt ]; then
-    apt_install postgresql postgresql-contrib
+pg_fresh=1
+if compgen -G "/usr/lib/postgresql/*/bin/postgres" >/dev/null || compgen -G "/usr/pgsql-*/bin/postgres" >/dev/null || command -v postgres >/dev/null 2>&1; then pg_fresh=""; fi
+if [ -z "$pg_fresh" ]; then
+    cur="$(psql --version 2>/dev/null | awk '{print $3}' | cut -d. -f1)"
+    if [ -n "${POSTGRES_VERSION:-}" ] && [ "$cur" != "$POSTGRES_VERSION" ]; then
+        warn "PostgreSQL ${cur} is already installed: postgres_version ${POSTGRES_VERSION} not applied (changing it needs a dump and a restore)"
+    fi
+    if [ "$PKG_MGR" != apt ] && package_installed postgresql-server; then pkg_install postgresql-contrib; fi
+elif [ "$PKG_MGR" = apt ]; then
+    if [ -z "${POSTGRES_VERSION:-}" ]; then
+        apt_install postgresql postgresql-contrib
+    else
+        if ! pkg_available "postgresql-${POSTGRES_VERSION}"; then
+            info "Adding apt.postgresql.org for PostgreSQL ${POSTGRES_VERSION}..."
+            pkg_install curl ca-certificates
+            curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/keyrings/pgdg.asc
+            echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt ${OS_CODENAME}-pgdg main" > /etc/apt/sources.list.d/pgdg.list
+            # a release it doesn't have must not leave apt broken
+            command apt-get update -qq || { rm -f /etc/apt/sources.list.d/pgdg.list; die "apt.postgresql.org has no packages for ${OS_ID} ${OS_CODENAME}"; }
+        fi
+        pkg_available "postgresql-${POSTGRES_VERSION}" || die "PostgreSQL ${POSTGRES_VERSION} is not available for ${OS_ID} ${OS_CODENAME}"
+        apt_install "postgresql-${POSTGRES_VERSION}" "postgresql-client-${POSTGRES_VERSION}"
+    fi
 else
-    pkg_install postgresql-server postgresql postgresql-contrib
-    if [ -n "$pg_fresh" ]; then postgresql-setup --initdb >/dev/null 2>&1 || true; fi
+    pg_pkg=postgresql
+    if [ -n "${POSTGRES_VERSION:-}" ] && [ "$(dnf_candidate postgresql-server | cut -d. -f1)" != "$POSTGRES_VERSION" ]; then
+        # RHEL 8/9: a module stream; RHEL 10: a package per version
+        if dnf module enable -y -q "postgresql:${POSTGRES_VERSION}" >/dev/null 2>&1 && [ "$(dnf_candidate postgresql-server | cut -d. -f1)" = "$POSTGRES_VERSION" ]; then
+            :
+        elif pkg_available "postgresql${POSTGRES_VERSION}-server"; then
+            pg_pkg="postgresql${POSTGRES_VERSION}"
+        else
+            die "PostgreSQL ${POSTGRES_VERSION} is not in this server's repositories: $(dnf module list -q postgresql 2>/dev/null | awk '$1=="postgresql" {print $2}' | sort -u | tr '\n' ' ')"
+        fi
+    fi
+    pkg_install "${pg_pkg}-server" "$pg_pkg" "${pg_pkg}-contrib"
+    postgresql-setup --initdb >/dev/null 2>&1 || true
 fi
 if [ -n "$pg_fresh" ]; then
     systemctl enable postgresql >/dev/null 2>&1

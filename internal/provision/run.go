@@ -113,6 +113,13 @@ type Vars struct {
 	Tuning                 config.TuningConfig
 	Tune                   Tuned // Tuning resolved for this server
 	CPUs, MemMB            int   // the server's: they size the services this run installs
+	Arch                   string
+	PostgresVersion        string // a fresh PostgreSQL's major ("" = the distro's)
+	MariaDBVersion         string
+	Swap                   string // auto | 2G
+	Alerts                 bool
+	Monitor                *config.MonitorConfig
+	Notifications          config.NotificationConfig
 }
 
 // LimitZone is the limit_req zone of the vhost: the project's own when it sets a rate,
@@ -275,6 +282,10 @@ func (v Vars) Validate(steps []string) error {
 			err = need(nameRe.MatchString(v.DeployUser), "deploy_user is required")
 		case "dirs":
 			err = need(v.RemotePath != "", "remote_path is required")
+		case "system":
+			err = need(v.Swap == "" || SwapMB(v.Swap, v.MemMB) > 0, "provision.swap must be auto or a size like 2G (got "+v.Swap+")")
+		case "monitor":
+			err = v.validateMonitor()
 		case "cron":
 			if err = need(len(v.Cron) > 0, "add the jobs to provision.cron in deploy.yml"); err == nil {
 				err = need(v.RemotePath != "" && nameRe.MatchString(v.DeployUser), "remote_path and deploy_user are required")
@@ -296,6 +307,8 @@ func (v Vars) Validate(steps []string) error {
 	}{
 		{v.PHPVersion, `^\d\.\d$`, "php_version must look like 8.4"},
 		{v.PythonVersion, `^3\.\d+$`, "python_version must look like 3.13"},
+		{v.PostgresVersion, `^\d{2}$`, "postgres_version must be a major version like 17"},
+		{v.MariaDBVersion, `^1\d\.\d{1,2}$`, "mariadb_version must look like 11.8"},
 		{v.NodeMajor, `^\d+$`, "node_major must be a number like 24"},
 		{v.Project, nameRe.String(), "project must be letters, digits, . _ -"},
 		{v.WebServer, `^(nginx|apache)$`, "web_server must be nginx or apache"},
@@ -507,6 +520,13 @@ func Build(selected []string, v Vars) (Bundle, error) {
 			b["Caddyfile-tls"] = tls.Bytes()
 		}
 	}
+	if slices.Contains(steps, "monitor") {
+		files, err := v.monitorFiles()
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(b, files)
+	}
 	if v.ServicesSudoers != "" {
 		b["services-sudoers.sh"] = []byte(v.ServicesSudoers)
 	}
@@ -668,6 +688,9 @@ func (v Vars) env() string {
 		{"SIZE_INNODB", n(sz.DB.InnoDBMB)}, {"SIZE_INNODB_LOG", n(sz.DB.InnoDBLogMB)}, {"SIZE_DB_CONNS", n(sz.DB.MaxConnections)},
 		{"SIZE_DFLY_MB", n(max(256, sz.CacheMB))}, {"SIZE_DFLY_THREADS", n(sz.CacheThreads)},
 		{"SIZE_APACHE_WORKERS", n(sz.ApacheWorkers)},
+		{"POSTGRES_VERSION", v.PostgresVersion}, {"MARIADB_VERSION", v.MariaDBVersion},
+		{"SWAP_MB", n(SwapMB(cmp.Or(v.Swap, "auto"), v.MemMB))},
+		{"VERSA_VERSION", monitorVersion()}, {"MONITOR_PORT", n(v.monitorPort())}, {"MONITOR_ALLOW", v.monitorAllow()},
 	}
 	var s strings.Builder
 	for _, p := range kv {
@@ -732,6 +755,8 @@ func LogsCommand(id string, v Vars, phpVersion string) string {
 		files = []string{"/var/log/letsencrypt/letsencrypt.log"}
 	case "ufw":
 		files = []string{"/var/log/ufw.log"}
+	case "updates":
+		files = []string{"/var/log/unattended-upgrades/unattended-upgrades.log", "/var/log/dnf.rpm.log"}
 	case "fail2ban":
 		files = []string{"/var/log/fail2ban.log"}
 	}

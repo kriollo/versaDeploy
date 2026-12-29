@@ -23,11 +23,13 @@ environments:
         provision:
             domain: old.com
             db_password: ${DB_PASS}
+            monitor:
+                password: ${MONITOR_PASS}
 `
 	if err := os.WriteFile(path, []byte(src), 0644); err != nil {
 		t.Fatal(err)
 	}
-	p := ProvisionConfig{Domain: "new.com", WebServer: "nginx", DBPassword: "leaked", SSH: ProvisionSSHConfig{User: "root"}}
+	p := ProvisionConfig{Domain: "new.com", WebServer: "nginx", DBPassword: "leaked", Monitor: &MonitorConfig{Password: "leaked"}, SSH: ProvisionSSHConfig{User: "root"}}
 	if err := SaveProvision(path, "prod", p); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +38,7 @@ environments:
 	}
 	out, _ := os.ReadFile(path)
 	s := string(out)
-	for _, want := range []string{"# top comment", "# the server", "domain: new.com", "db_password: ${DB_PASS}", "user: root", "        remote_path:"} {
+	for _, want := range []string{"# top comment", "# the server", "domain: new.com", "db_password: ${DB_PASS}", "password: ${MONITOR_PASS}", "user: root", "        remote_path:"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in:\n%s", want, s)
 		}

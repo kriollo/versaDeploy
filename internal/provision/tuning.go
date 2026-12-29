@@ -26,7 +26,7 @@ type Tuned struct {
 	ServerWide               bool
 }
 
-const phpWorkerMB = 80 // ponytail: estimate per PHP worker; measure the app's RSS before raising it
+const PHPWorkerMB = 80 // ponytail: estimate per PHP worker; measure the app's RSS before raising it
 
 var (
 	shareRe     = regexp.MustCompile(`^([1-9][0-9]?|100)%$`)
@@ -55,7 +55,7 @@ func ComputeTuning(t config.TuningConfig, cpus, memMB, projects int) Tuned {
 	if t.Profile == "event" {
 		factor = 4
 	}
-	byRAM := app * 40 / 100 / phpWorkerMB
+	byRAM := app * 40 / 100 / PHPWorkerMB
 	threads := max(2, min(factor*cpus, byRAM))
 	// an FPM worker blocks while the app waits for the database or an API, so it takes
 	// more of them than CPUs (FrankenPHP queues requests: max_wait)

@@ -1,5 +1,10 @@
 package provision
 
+import (
+	"regexp"
+	"strconv"
+)
+
 // Sizes are the server-wide settings of the services a run installs. A service that was
 // already on the server keeps its own config: only `versa tune` with server_wide touches it.
 type Sizes struct {
@@ -29,7 +34,7 @@ func SizeServer(cpus, memMB int) Sizes {
 	}
 	s := Sizes{
 		// 5 is the distro's default: never fewer, or a small VPS would lose capacity
-		FPMChildren:   max(5, min(4*cpus, memMB*40/100/phpWorkerMB)),
+		FPMChildren:   max(5, min(4*cpus, memMB*40/100/PHPWorkerMB)),
 		OPcacheMB:     clamp(128, memMB/32, 512),
 		DB:            sizeDB(cpus, memMB),
 		CacheMB:       clamp(64, memMB*6/100, 1024),
@@ -58,6 +63,25 @@ func sizeDB(cpus, memMB int) DBSizes {
 	d.InnoDBLogMB = clamp(96, d.InnoDBMB/4, 1024)
 	return d
 }
+
+// SwapMB is the size of provision.swap: "auto" (2 to 4 GB, like the RAM) or a size
+// such as 1G or 512M; 0 when it isn't valid.
+func SwapMB(swap string, memMB int) int {
+	if swap == "auto" {
+		return clamp(2048, memMB, 4096)
+	}
+	m := swapRe.FindStringSubmatch(swap)
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(m[1])
+	if m[2] == "G" {
+		n *= 1024
+	}
+	return n
+}
+
+var swapRe = regexp.MustCompile(`^([1-9]\d{0,4})([MG])$`)
 
 // ProjectCount is how many projects share the server's RAM: its named vhosts, counting
 // this project even before it has one.

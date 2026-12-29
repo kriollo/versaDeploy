@@ -51,6 +51,7 @@ type Report struct {
 	ProjectSite    string // site file serving remote_path when not named after the project
 	CPUs           int    // online CPUs
 	MemMB          int    // RAM
+	Arch           string // uname -m
 }
 
 // Site is one enabled vhost.
@@ -135,6 +136,14 @@ if [ -n "$app" ] && [ -f "/etc/systemd/system/$app.service" ]; then svc app_serv
 # sudoers.d can't be read (RHEL, as the deploy user), the user's rules stand in.
 sf="/etc/sudoers.d/$(printf '%s-%s' "$user" "$proj" | tr -c 'A-Za-z0-9_-' '_')"
 if [ -n "$user" ] && { [ -f "$sf" ] || { [ ! -x /etc/sudoers.d ] && [ "$(id -un)" = "$user" ] && sudo -n -l 2>/dev/null | grep -q systemctl; }; }; then echo "svc_sudoers=installed"; fi
+[ -f /etc/sysctl.d/60-versa.conf ] && echo "svc_system=installed $(awk 'NR>1 {s+=$3} END {printf "swap %d MB", s/1024}' /proc/swaps 2>/dev/null)"
+[ -f /etc/ssh/sshd_config.d/00-versa.conf ] && echo "svc_ssh_hardening=installed"
+if grep -qs 'Unattended-Upgrade "1"' /etc/apt/apt.conf.d/20auto-upgrades || systemctl is-enabled --quiet dnf-automatic.timer 2>/dev/null; then echo "svc_updates=installed"; fi
+# the monitor is one per server; each project adds its own file
+if [ -f /etc/versa-monitor/version ]; then
+  if [ -f "/etc/versa-monitor/projects/$proj.json" ]; then svc monitor versa-monitor "$(cat /etc/versa-monitor/version)" 1; else echo "svc_monitor=absent (installed by another project)"; fi
+fi
+echo "arch=$(uname -m)"
 [ -d "$p" ] && echo "svc_dirs=installed $p"
 has ufw && svc ufw ufw "" 1
 has fail2ban-client && svc fail2ban fail2ban "$(fail2ban-client --version 2>/dev/null | head -1 | sed 's/^[^0-9]*//')" 1
@@ -258,6 +267,8 @@ func ParseReport(out string) *Report {
 		case "mem_kb":
 			kb, _ := strconv.Atoi(v)
 			r.MemMB = kb / 1024
+		case "arch":
+			r.Arch = v
 		case "os_id":
 			r.OSID = v
 		case "apt":

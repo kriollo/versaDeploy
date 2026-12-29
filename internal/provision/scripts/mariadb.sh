@@ -3,12 +3,35 @@
 if package_installed mysql-server || { command -v mysqld >/dev/null && ! command -v mariadbd >/dev/null; }; then
     unit=mysql
     ok "MySQL already installed ($(mysql --version | sed 's/^mysql *//')) — using it, config untouched"
-elif package_installed mariadb-server; then
+elif command -v mariadbd >/dev/null 2>&1 || package_installed mariadb-server; then
     unit=mariadb
     ok "MariaDB already installed — config untouched"
+    if [ -n "${MARIADB_VERSION:-}" ] && ! mysql --version | grep -qF " ${MARIADB_VERSION}." && ! mysql --version | grep -qF "from ${MARIADB_VERSION}."; then
+        warn "mariadb_version ${MARIADB_VERSION} not applied to the installed $(mysql --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-MariaDB' | head -1) (changing it is a manual upgrade)"
+    fi
 else
     unit=mariadb
-    pkg_install mariadb-server
+    my_pkg=mariadb-server
+    if [ -n "${MARIADB_VERSION:-}" ] && [ "$PKG_MGR" = apt ]; then
+        info "Adding deb.mariadb.org for MariaDB ${MARIADB_VERSION}..."
+        pkg_install curl ca-certificates
+        curl -fsSL https://mariadb.org/mariadb_release_signing_key.pgp -o /usr/share/keyrings/mariadb.asc
+        echo "deb [signed-by=/usr/share/keyrings/mariadb.asc] https://deb.mariadb.org/${MARIADB_VERSION}/${OS_ID} ${OS_CODENAME} main" > /etc/apt/sources.list.d/versa-mariadb.list
+        # a version it doesn't have must not leave apt broken
+        command apt-get update -qq || { rm -f /etc/apt/sources.list.d/versa-mariadb.list; die "MariaDB ${MARIADB_VERSION} is not available for ${OS_ID} ${OS_CODENAME}"; }
+        # the distro's package may be newer than the version asked for
+        printf 'Package: *\nPin: origin deb.mariadb.org\nPin-Priority: 900\n' > /etc/apt/preferences.d/versa-mariadb
+        apt-cache policy mariadb-server | grep -E "Candidate: ([0-9]+:)?${MARIADB_VERSION//./\\.}\." >/dev/null || die "apt would not install MariaDB ${MARIADB_VERSION}: check apt-cache policy mariadb-server"
+    elif [ -n "${MARIADB_VERSION:-}" ] && [ "$(dnf_candidate mariadb-server | cut -d. -f1,2)" != "$MARIADB_VERSION" ]; then
+        if dnf module enable -y -q "mariadb:${MARIADB_VERSION}" >/dev/null 2>&1 && [ "$(dnf_candidate mariadb-server | cut -d. -f1,2)" = "$MARIADB_VERSION" ]; then
+            :
+        elif pkg_available "mariadb${MARIADB_VERSION}-server"; then
+            my_pkg="mariadb${MARIADB_VERSION}-server"
+        else
+            die "MariaDB ${MARIADB_VERSION} is not in this server's repositories: $(dnf module list -q mariadb 2>/dev/null | awk '$1=="mariadb" {print $2}' | sort -u | tr '\n' ' ')"
+        fi
+    fi
+    pkg_install "$my_pkg"
     if [ -d /etc/mysql/mariadb.conf.d ]; then
         cnf=/etc/mysql/mariadb.conf.d/99-versadeploy.cnf
     else

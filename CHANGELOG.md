@@ -8,6 +8,11 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- **Optional monitor** (`provision.monitor`): a password-protected, read-only HTTPS dashboard on the server with usage charts, what needs attention, known vulnerabilities of system and app packages, services, databases, backups, ports and certificates. Installed only on request; `versa monitor <env>` shows it and `--remove` uninstalls it. See [the guide](doc/SERVICES.md#11-monitor-alerts-and-versa-doctor).
+- **Alerts** (`provision.alerts`): disk full, service down, failed backup, expiring certificate and other critical problems go to the project's webhook, once when they start and once when they end.
+- **`versa doctor <env>`** checks a server from your machine and says what to fix, without installing anything (`--vulns`, `--json`).
+- **`provision.swap`**, **`provision.auto_updates`** and **`provision.ssh_hardening`**: swap and kernel settings, daily security updates, and SSH with keys only.
+- **`provision.postgres_version`** and **`provision.mariadb_version`** choose the version of a fresh database server.
 - **New servers are sized for their hardware**: PHP-FPM's pool, OPcache, PostgreSQL, MariaDB, Redis, Dragonfly, nginx and Apache get their limits from the server's CPU and RAM when versa installs them, instead of fixed values (`shared_buffers` was always 256 MB, PHP-FPM kept 5 workers on Debian and 50 on RHEL). A service that was already installed keeps its config. See [the table](doc/SERVICES.md#52-sizes-of-a-new-server).
 - **`versa tune` counts the server's projects**: without `tuning.share` they split the RAM for PHP evenly, and the database is sized for the whole server. With `server_wide` it also sets `work_mem`, SSD planner costs and `max_connections` (only raised), and it warns when the PHP workers can use up the database's connections.
 - **gunicorn workers sized on the server** when `web_workers` isn't set (they were always 2 or 4). `WEB_CONCURRENCY` wins.

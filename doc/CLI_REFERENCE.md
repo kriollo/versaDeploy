@@ -356,6 +356,26 @@ versa tune production --apply                        # applies what doesn't need
 versa tune production --apply --restart anima,postgresql   # restarts only what you name
 ```
 
+## `versa doctor`
+
+Checks a server over `provision.ssh` and says what to fix and how. Installs and changes nothing. Exit code 1 when something is critical. See [SERVICES.md §11](SERVICES.md#11-monitor-alerts-and-versa-doctor).
+
+```bash
+versa doctor production
+versa doctor production --vulns     # also the known vulnerabilities of the system's packages (osv.dev)
+versa doctor production --json
+```
+
+## `versa monitor`
+
+The optional dashboard and alerts on the server (`provision.monitor`, `provision.alerts`).
+
+```bash
+versa provision production --only monitor   # install or update it
+versa monitor production                    # address, state and certificate
+versa monitor production --remove           # uninstall it, with its history
+```
+
 ## `versa db restore`
 
 ```bash

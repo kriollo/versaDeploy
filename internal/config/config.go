@@ -165,6 +165,24 @@ type ProvisionConfig struct {
 	BackupUpload   string             `yaml:"backup_upload,omitempty"`  // command run as deploy_user with $BACKUP_FILE (off-server copy)
 	HSTSPreload    bool               `yaml:"hsts_preload,omitempty"`   // adds includeSubDomains; preload
 	Tuning         TuningConfig       `yaml:"tuning,omitempty"`
+
+	PostgresVersion string         `yaml:"postgres_version,omitempty"` // fresh PostgreSQL only: "17"
+	MariaDBVersion  string         `yaml:"mariadb_version,omitempty"`  // fresh MariaDB only: "11.8"
+	Swap            string         `yaml:"swap,omitempty"`             // auto | 2G: swap file (unless it has swap) and kernel settings
+	AutoUpdates     bool           `yaml:"auto_updates,omitempty"`     // daily security updates, no reboot
+	SSHHardening    bool           `yaml:"ssh_hardening,omitempty"`    // no password logins
+	Alerts          bool           `yaml:"alerts,omitempty"`           // server problems go to notifications.webhook_url
+	Monitor         *MonitorConfig `yaml:"monitor,omitempty"`          // dashboard on the server
+}
+
+// MonitorConfig is the optional dashboard served by the server itself (HTTPS, read-only).
+type MonitorConfig struct {
+	Port            int      `yaml:"port,omitempty"` // default 9000
+	User            string   `yaml:"user,omitempty"` // default admin
+	Password        string   `yaml:"password"`       // use ${VAR}; only its hash reaches the server
+	Allow           []string `yaml:"allow,omitempty"`
+	Language        string   `yaml:"language,omitempty"`        // en | es
+	Vulnerabilities *bool    `yaml:"vulnerabilities,omitempty"` // default true: asks osv.dev about the installed packages
 }
 
 // ProvisionSSHConfig overrides the environment's SSH settings for the admin (root)

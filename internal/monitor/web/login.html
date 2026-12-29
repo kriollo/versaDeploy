@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>versa monitor</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="login">
+<main>
+  <form method="post" action="/login" class="card">
+    <h1>versa monitor</h1>
+    {{if .Message}}<p class="error" role="alert">{{.Message}}</p>{{end}}
+    <label for="username">{{if .ES}}Usuario{{else}}User{{end}}</label>
+    <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required autofocus>
+    <label for="current-password">{{if .ES}}Clave{{else}}Password{{end}}</label>
+    <input id="current-password" name="password" type="password" autocomplete="current-password" enterkeyhint="done" required>
+    <button type="submit">{{if .ES}}Entrar{{else}}Sign in{{end}}</button>
+  </form>
+</main>
+</body>
+</html>

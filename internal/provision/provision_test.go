@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/user/versaDeploy/internal/config"
 )
 
@@ -157,6 +159,7 @@ func TestRenderVhost(t *testing.T) {
 func TestBuildBundle(t *testing.T) {
 	v := testVars()
 	v.ServicesSudoers = "echo 'versadeploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart todo-api'"
+	v.Monitor = &config.MonitorConfig{Password: "a long password"}
 	all := make([]string, 0, len(Catalog))
 	for _, s := range Catalog {
 		if s.ID != "frankenphp" { // the alternative to php (TestFrankenPHP)
@@ -869,6 +872,93 @@ func TestProxyPathsRedisPolicyAndExtensions(t *testing.T) {
 		bad(&w)
 		if w.Validate([]string{"dirs"}) == nil {
 			t.Errorf("accepted %+v", w)
+		}
+	}
+}
+
+func TestMonitorBundle(t *testing.T) {
+	v := testVars()
+	v.Monitor = &config.MonitorConfig{Password: "a long ${pass}'word", Allow: []string{"10.0.0.0/8"}, Language: "es"}
+	v.Alerts, v.Notifications.WebhookURL = true, "https://hooks.example/token"
+	b, err := Build([]string{"monitor"}, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range b {
+		if strings.Contains(string(data), v.Monitor.Password) {
+			t.Errorf("%s holds the password in clear", name)
+		}
+		if name != "monitor-project.json" && strings.Contains(string(data), "hooks.example") {
+			t.Errorf("%s holds the webhook: the dashboard's user could read it", name)
+		}
+	}
+	var cfg MonitorSettings
+	if err := json.Unmarshal(b["monitor.json"], &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Port != 9000 || cfg.User != "admin" || cfg.Language != "es" || !cfg.Vulnerabilities || bcrypt.CompareHashAndPassword([]byte(cfg.PasswordHash), []byte(v.Monitor.Password)) != nil {
+		t.Errorf("settings %+v", cfg)
+	}
+	if !strings.Contains(string(b["env"]), "MONITOR_PORT='9000'\nMONITOR_ALLOW='10.0.0.0/8'") {
+		t.Error("env has no port or allow list")
+	}
+
+	for name, change := range map[string]func(*Vars){
+		"short password": func(v *Vars) { v.Monitor.Password = "short" },
+		"port":           func(v *Vars) { v.Monitor.Port = 80 },
+		"allow":          func(v *Vars) { v.Monitor.Allow = []string{"10.0.0.1; reboot"} },
+		"language":       func(v *Vars) { v.Monitor.Language = "fr" },
+		"webhook":        func(v *Vars) { v.Notifications.WebhookURL = "" },
+		"nothing asked":  func(v *Vars) { v.Monitor, v.Alerts = nil, false },
+	} {
+		bad := v
+		m := *v.Monitor
+		bad.Monitor = &m
+		change(&bad)
+		if _, err := Build([]string{"monitor"}, bad); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	only := v // alerts without a dashboard
+	only.Monitor = nil
+	if b, err = Build([]string{"monitor"}, only); err != nil || !strings.Contains(string(b["env"]), "MONITOR_PORT='0'") {
+		t.Errorf("alerts only: %v", err)
+	}
+}
+
+func TestPreselectServerSteps(t *testing.T) {
+	env := &config.Environment{Provision: config.ProvisionConfig{Swap: "auto", AutoUpdates: true, SSHHardening: true, Monitor: &config.MonitorConfig{Password: "x"}}}
+	extra := []string{"system", "ssh_hardening", "updates", "monitor"}
+	pick := func(env *config.Environment, r *Report) (out []string) {
+		for _, id := range Preselect(nil, Defaults(env, "p", nil, r), env, r) {
+			if slices.Contains(extra, id) {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	if got := pick(env, ParseReport("apt=1")); !slices.Equal(got, extra) {
+		t.Errorf("new server: %v", got)
+	}
+	done := "apt=1\nsvc_system=installed\nsvc_ssh_hardening=installed\nsvc_updates=installed\nsvc_monitor=active "
+	if got := pick(env, ParseReport(done+monitorVersion())); len(got) != 0 {
+		t.Errorf("already done: %v", got)
+	}
+	if got := pick(env, ParseReport(done+"1.0.0")); !slices.Equal(got, []string{"monitor"}) {
+		t.Errorf("an old monitor is updated: %v", got)
+	}
+	if got := pick(&config.Environment{}, ParseReport("apt=1")); len(got) != 0 {
+		t.Errorf("nobody asked for %v", got)
+	}
+}
+
+func TestSwapMB(t *testing.T) {
+	for _, c := range []struct {
+		swap      string
+		mem, want int
+	}{{"auto", 1024, 2048}, {"auto", 3000, 3000}, {"auto", 64000, 4096}, {"2G", 0, 2048}, {"512M", 0, 512}, {"2", 0, 0}, {"2G;id", 0, 0}, {"-1G", 0, 0}} {
+		if got := SwapMB(c.swap, c.mem); got != c.want {
+			t.Errorf("SwapMB(%q, %d) = %d, want %d", c.swap, c.mem, got, c.want)
 		}
 	}
 }

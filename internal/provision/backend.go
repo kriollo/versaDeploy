@@ -149,10 +149,16 @@ func Defaults(env *config.Environment, project string, backends []Backend, r *Re
 		BackupUpload:           p.BackupUpload,
 		HSTSPreload:            p.HSTSPreload,
 		Tuning:                 p.Tuning,
+		PostgresVersion:        p.PostgresVersion,
+		MariaDBVersion:         p.MariaDBVersion,
+		Swap:                   p.Swap,
+		Alerts:                 p.Alerts,
+		Monitor:                p.Monitor,
+		Notifications:          env.Notifications,
 	}
 	if r != nil {
 		v.Tune = ComputeTuning(p.Tuning, r.CPUs, r.MemMB, r.ProjectCount(project, env.RemotePath))
-		v.CPUs, v.MemMB = r.CPUs, r.MemMB
+		v.CPUs, v.MemMB, v.Arch = r.CPUs, r.MemMB, r.Arch
 	}
 	if v.DeployUser == "" {
 		v.DeployUser = env.SSH.User
@@ -284,6 +290,18 @@ func Preselect(backends []Backend, v Vars, env *config.Environment, r *Report) [
 	if env.Provision.Fail2ban {
 		want = append(want, "fail2ban")
 	}
+	if v.Swap != "" {
+		want = append(want, "system")
+	}
+	if env.Provision.SSHHardening {
+		want = append(want, "ssh_hardening")
+	}
+	if env.Provision.AutoUpdates {
+		want = append(want, "updates")
+	}
+	if v.Alerts || v.Monitor != nil {
+		want = append(want, "monitor")
+	}
 	if env.Provision.Backup {
 		want = append(want, "backup")
 	}
@@ -295,7 +313,9 @@ func Preselect(backends []Backend, v Vars, env *config.Environment, r *Report) [
 		// the web server step also writes this project's vhost: needed while it has none,
 		// even when another project already installed nginx/Apache
 		needsVhost := id == v.WebServer && r != nil && r.Vhost == ""
-		if id == "" || (r != nil && r.Get(id).Status != Absent && !needsVhost) || Conflicts(r, []string{id}, v) != nil {
+		// deploy.yml asks for alerts or the dashboard of this version
+		old := id == "monitor" && r != nil && r.Get(id).Version != monitorVersion()
+		if id == "" || (r != nil && r.Get(id).Status != Absent && !needsVhost && !old) || Conflicts(r, []string{id}, v) != nil {
 			continue
 		}
 		out = append(out, id)
