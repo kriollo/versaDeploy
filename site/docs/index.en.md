@@ -44,13 +44,33 @@ versa deploy production
 
 -   :material-shield-check: **Secure by default**
 
-    No agent on the server, its SSH host key is verified, secrets never leave it, and updates are checked with sha256.
+    No agent needed on the server (the monitor is optional), its SSH host key is verified, secrets never leave it, and updates are checked with sha256.
 
 -   :material-account-group: **For teams and CI**
 
-    A history of every deploy, production only from tags, notifications to Slack, Discord, Teams or Telegram, and a ready GitHub Actions workflow.
+    A history of every deploy, production only from tags, notifications by e-mail, Slack, Discord, Teams or Telegram, and a ready GitHub Actions workflow.
+
+-   :material-monitor-dashboard: **A dashboard, if you want it**
+
+    Charts, vulnerabilities and e-mail alerts from the server itself. It can manage the server too. [See below](#dashboard).
 
 </div>
+
+## The server's dashboard { #dashboard }
+
+It is optional: a line in `deploy.yml` installs it and a command removes it. It shows the server's usage, what needs attention, the known vulnerabilities of what you have installed, the backups and the certificates, and tells you by e-mail or webhook when something is saturated or down.
+
+![Dashboard overview with charts of CPU, memory, load, requests, network and disk](assets/dashboard-overview-en.webp)
+
+With administration on (`manage: true`) it also restarts services, installs updates and tools, and reboots the server. It asks for the password again and logs every action.
+
+![Manage page with updates, tools to install and services](assets/dashboard-manage-en.webp)
+
+And it opens each project's files to view, edit, upload or download them, always as the deploy user, never as root.
+
+![File editor with the .env of an example project](assets/dashboard-editor-en.webp)
+
+[How to install it](reference/SERVICES.md#11-monitor-alerts-and-versa-doctor){ .md-button }
 
 ## Works with
 

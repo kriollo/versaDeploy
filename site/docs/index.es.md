@@ -42,13 +42,33 @@ versa deploy production
 
 -   :material-shield-check: **Seguro por defecto**
 
-    Sin agentes en el servidor, verifica su llave SSH, los secretos nunca salen de él, y las actualizaciones se verifican con sha256.
+    No necesita agentes en el servidor (el monitor es opcional), verifica su llave SSH, los secretos nunca salen de él, y las actualizaciones se verifican con sha256.
 
 -   :material-account-group: **Para equipos y CI**
 
-    Historial de cada deploy, producción solo desde tags, avisos a Slack, Discord, Teams o Telegram, y GitHub Actions listo para usar.
+    Historial de cada deploy, producción solo desde tags, avisos por correo, Slack, Discord, Teams o Telegram, y GitHub Actions listo para usar.
+
+-   :material-monitor-dashboard: **Un dashboard, si lo quieres**
+
+    Gráficos, vulnerabilidades y alertas por correo desde el propio servidor. También puede administrarlo. [Ver abajo](#dashboard).
 
 </div>
+
+## El dashboard del servidor { #dashboard }
+
+Es opcional: se instala con una línea en `deploy.yml` y se quita con un comando. Muestra el uso del servidor, qué necesita atención, las vulnerabilidades conocidas de lo que tienes instalado, los respaldos y los certificados, y avisa por correo o webhook cuando algo se satura o se cae.
+
+![Resumen del dashboard con gráficos de CPU, memoria, carga, peticiones, red y disco](assets/dashboard-overview-es.webp)
+
+Si activas la administración (`manage: true`), también reinicia servicios, instala actualizaciones y herramientas, y reinicia el servidor. Pide la clave otra vez y registra cada acción.
+
+![Pantalla Administrar con actualizaciones, instalación de herramientas y servicios](assets/dashboard-manage-es.webp)
+
+Y abre los archivos de cada proyecto para verlos, editarlos, subirlos o descargarlos, siempre con el usuario de deploy, nunca como root.
+
+![Editor de archivos con el .env de un proyecto de ejemplo](assets/dashboard-editor-es.webp)
+
+[Cómo instalarlo](reference/SERVICES.md#11-monitor-alerts-and-versa-doctor){ .md-button }
 
 ## Funciona con
 

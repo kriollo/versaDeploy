@@ -38,9 +38,12 @@ versa deploy production
 - **Ready-made configs** for Laravel (PHP-FPM or FrankenPHP), versaWYS (FrankenPHP), Next.js, Nuxt, Flask, FastAPI and Gin in [`examples/`](examples/), each deployed end to end on Ubuntu and AlmaLinux, plus a GitHub Actions workflow.
 - **Deploy history on the server.** Who deployed which commit or tag, how long it took, and the full log of every deploy, failed ones included: `versa history`. Production can be limited to tagged versions (`deploy_tags: "v*"`), and `on_failure` hooks undo a half-done deploy (`php artisan up`).
 - **`.env` on the server, never from your machine.** `shared_paths: ['.env']` keeps one per server, created from `.env.example` on the first deploy and edited from the TUI (*Shared* view → `e`).
-- **Hooks, reloads and checks.** Local and remote hooks, service reloads (PHP-FPM, Nginx…), HTTP or command health checks, Slack/Teams/Discord/Telegram notifications (only failures and recoveries, if you like, with the log's tail).
+- **Hooks, reloads and checks.** Local and remote hooks, service reloads (PHP-FPM, Nginx…), HTTP or command health checks, Slack/Teams/Discord/Telegram or e-mail notifications (only failures and recoveries, if you like, with the log's tail).
 - **Old servers included.** POSIX-only remote commands, and legacy SSH algorithms for OpenSSH &lt; 7 (CentOS 5/6).
-- **Watches the server, if you want.** `versa doctor` finds what to fix (disk, backups, certificates, security), and an optional monitor adds a password-protected dashboard, vulnerability list and alerts. See [the monitor](doc/SERVICES.md#11-monitor-alerts-and-versa-doctor).
+- **Watches the server, if you want.** `versa doctor` finds what to fix (disk, backups, certificates, security), and an optional monitor adds a password-protected dashboard with charts, a vulnerability list, and alerts by e-mail or webhook. If you turn administration on, it also restarts services, installs updates and tools, reboots the server and edits each project's files. See [the monitor](doc/SERVICES.md#11-monitor-alerts-and-versa-doctor).
+
+  <img src="site/docs/assets/dashboard-overview-en.webp" alt="versaDeploy dashboard: CPU, memory, load, requests, network and disk of a server" width="720">
+
 - **Ready for traffic peaks.** `versa tune` sizes PHP and the database for the server, heavy services yield CPU to the web and finish their work on deploys, and backups are checked and restorable with `versa db restore`. See [events and traffic peaks](doc/SERVICES.md#10-events-and-traffic-peaks).
 - **Local mode** for hosting without SSH: a complete release folder you can upload by FTP.
 - **Interactive TUI.** Run `versa` to browse releases and server files, deploy, roll back and open a remote terminal. Works with the keyboard and the mouse (tabs, environments, wheel).
