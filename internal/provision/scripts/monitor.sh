@@ -1,5 +1,6 @@
 # The optional monitor: a collector that runs as root and opens no port, and a dashboard
-# that runs as its own user, reads what the collector writes and can't change anything.
+# that runs as its own user and reads what the collector writes. With provision.monitor.manage
+# the collector also runs a fixed list of actions, asked through a local socket.
 bin=/usr/local/libexec/versa-monitor
 etc=/etc/versa-monitor
 data=/var/lib/versa-monitor
@@ -85,6 +86,7 @@ ProtectHome=read-only
 ProtectKernelModules=yes
 ProtectClock=yes
 ReadWritePaths=${etc}
+RuntimeDirectory=versa-monitor
 
 [Install]
 WantedBy=multi-user.target
@@ -123,7 +125,7 @@ ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectProc=invisible
-RestrictAddressFamilies=AF_INET AF_INET6
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 RestrictNamespaces=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
@@ -137,6 +139,7 @@ systemctl daemon-reload
 systemctl enable versa-monitor-web >/dev/null 2>&1
 systemctl restart versa-monitor-web
 
+echo "$MONITOR_PORT $MONITOR_ALLOW" > "$etc/firewall"
 close_port
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
     if [ -z "$MONITOR_ALLOW" ]; then ufw allow "${MONITOR_PORT}/tcp" comment versa-monitor >/dev/null; fi

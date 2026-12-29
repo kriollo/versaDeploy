@@ -16,10 +16,13 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/httputil"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,21 +43,27 @@ const (
 	lockFor       = 15 * time.Minute
 )
 
-// Server is the dashboard: it shows what the collector wrote. It has no action that
-// changes the server.
+// Server is the dashboard: it shows what the collector wrote. It changes nothing itself:
+// with provision.monitor.manage it passes the actions on to the collector (manage.go).
 type Server struct {
 	cfg       provision.MonitorSettings
 	dir, data string
+	socket    string
 	allow     []netip.Prefix
 	hashing   chan struct{} // bcrypt is slow on purpose: few at a time
 
 	mu       sync.Mutex
-	sessions map[[32]byte]time.Time // hash of the cookie → expiry
+	sessions map[[32]byte]*session // by the cookie's hash
 	fails    map[netip.Prefix]*failures
 
 	certMu   sync.Mutex
 	cert     *tls.Certificate
 	certTime time.Time
+}
+
+type session struct {
+	expires time.Time
+	token   string // of the collector, while administration is unlocked
 }
 
 type failures struct {
@@ -68,7 +77,7 @@ func NewServer(dir, data string) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{dir: dir, data: data, hashing: make(chan struct{}, 2), sessions: map[[32]byte]time.Time{}, fails: map[netip.Prefix]*failures{}}
+	s := &Server{dir: dir, data: data, socket: manageSocket, hashing: make(chan struct{}, 2), sessions: map[[32]byte]*session{}, fails: map[netip.Prefix]*failures{}}
 	if err := json.Unmarshal(raw, &s.cfg); err != nil {
 		return nil, fmt.Errorf("config.json: %w", err)
 	}
@@ -181,6 +190,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /style.css", static("style.css", "text/css; charset=utf-8"))
 	mux.HandleFunc("GET /app.js", static("app.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /manage.js", static("manage.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /icon.svg", static("icon.svg", "image/svg+xml"))
+	mux.HandleFunc("GET /logo.webp", static("logo.webp", "image/webp"))
 	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
 		if s.signedIn(r) {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -192,8 +204,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /logout", func(w http.ResponseWriter, r *http.Request) {
 		if c, err := r.Cookie(sessionCookie); err == nil {
 			s.mu.Lock()
+			x := s.session(r)
 			delete(s.sessions, sha256.Sum256([]byte(c.Value)))
 			s.mu.Unlock()
+			if x != nil && x.token != "" {
+				s.lock(r.Context(), x.token)
+			}
 		}
 		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -209,6 +225,10 @@ func (s *Server) Handler() http.Handler {
 		_, _ = w.Write(data)
 	}))
 	mux.Handle("GET /api/history", s.private(s.history))
+	if s.cfg.Manage {
+		mux.Handle("POST /api/manage/unlock", s.private(s.unlock))
+		mux.Handle("/api/manage/", s.private(s.manage(manageProxy(s.socket))))
+	}
 
 	csrf := http.NewCrossOriginProtection()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -230,24 +250,109 @@ func (s *Server) page(w http.ResponseWriter, code int, name, message string) {
 	w.WriteHeader(code)
 	_ = pages.ExecuteTemplate(w, name, struct {
 		Lang, Message string
-		ES            bool
-	}{s.cfg.Language, message, s.cfg.Language == "es"})
+		ES, Manage    bool
+	}{s.cfg.Language, message, s.cfg.Language == "es", s.cfg.Manage})
 }
 
 func (s *Server) signedIn(r *http.Request) bool {
-	c, err := r.Cookie(sessionCookie)
-	if err != nil {
-		return false
-	}
-	key := sha256.Sum256([]byte(c.Value))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	exp, ok := s.sessions[key]
-	if ok && time.Now().After(exp) {
-		delete(s.sessions, key)
-		ok = false
+	return s.session(r) != nil
+}
+
+// session returns the request's session; s.mu is held.
+func (s *Server) session(r *http.Request) *session {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return nil
 	}
-	return ok
+	key := sha256.Sum256([]byte(c.Value))
+	x := s.sessions[key]
+	if x != nil && time.Now().After(x.expires) {
+		delete(s.sessions, key)
+		return nil
+	}
+	return x
+}
+
+// manageProxy reaches the collector's socket.
+func manageProxy(socket string) *httputil.ReverseProxy {
+	return &httputil.ReverseProxy{
+		Rewrite: func(p *httputil.ProxyRequest) {
+			p.Out.URL.Scheme, p.Out.URL.Host = "http", "collector"
+			p.Out.Header.Del("Cookie") // the browser's session stays here
+			p.Out.Header.Set("X-Versa-IP", remoteIP(p.In.RemoteAddr).String())
+		},
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", socket)
+		}},
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			log.Printf("manage: %v", err)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte(`{"error":"unavailable"}`))
+		},
+	}
+}
+
+// manage passes an action on with the session's token, which the browser never sees.
+func (s *Server) manage(proxy *httputil.ReverseProxy) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		token := ""
+		if x := s.session(r); x != nil {
+			token = x.token
+		}
+		s.mu.Unlock()
+		r.Header.Set("X-Versa-Token", token)
+		// uploads, downloads and a slow restart take longer than a page
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Now().Add(10 * time.Minute))
+		_ = rc.SetWriteDeadline(time.Now().Add(10 * time.Minute))
+		proxy.ServeHTTP(w, r)
+	}
+}
+
+// lock ends the administration in the collector too.
+func (s *Server) lock(ctx context.Context, token string) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://collector/api/manage/lock", http.NoBody)
+	if err == nil {
+		req.Header.Set("X-Versa-Token", token)
+		var res *http.Response
+		if res, err = (&http.Client{Transport: manageProxy(s.socket).Transport, Timeout: 5 * time.Second}).Do(req); err == nil {
+			err = res.Body.Close()
+		}
+	}
+	if err != nil {
+		log.Printf("lock: %v", err)
+	}
+}
+
+// unlock keeps the collector's token in the session.
+func (s *Server) unlock(w http.ResponseWriter, r *http.Request) {
+	p := manageProxy(s.socket)
+	p.ModifyResponse = func(res *http.Response) error {
+		if res.StatusCode != http.StatusOK {
+			return nil
+		}
+		var out struct{ Token string }
+		err := json.NewDecoder(io.LimitReader(res.Body, 4<<10)).Decode(&out)
+		_ = res.Body.Close()
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		if x := s.session(r); x != nil {
+			x.token = out.Token
+		}
+		s.mu.Unlock()
+		const ok = `{"ok":true}`
+		res.Body, res.ContentLength = io.NopCloser(strings.NewReader(ok)), int64(len(ok))
+		res.Header.Set("Content-Length", strconv.Itoa(len(ok)))
+		return nil
+	}
+	p.ServeHTTP(w, r)
 }
 
 func (s *Server) private(next http.HandlerFunc) http.Handler {
@@ -312,12 +417,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	delete(s.fails, who)
 	now := time.Now()
-	for k, exp := range s.sessions {
-		if now.After(exp) {
+	for k, x := range s.sessions {
+		if now.After(x.expires) {
 			delete(s.sessions, k)
 		}
 	}
-	s.sessions[sha256.Sum256([]byte(value))] = now.Add(sessionFor)
+	s.sessions[sha256.Sum256([]byte(value))] = &session{expires: now.Add(sessionFor)}
 	s.mu.Unlock()
 	log.Printf("sign-in from %s", who.Addr())
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: value, Path: "/", MaxAge: int(sessionFor.Seconds()), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})

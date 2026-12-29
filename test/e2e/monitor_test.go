@@ -81,7 +81,7 @@ environments:
   vps:
     ssh: { host: 127.0.0.1, port: %d, user: deploy, key_path: %s, known_hosts_file: %s, strict_host_key: true }
     remote_path: /var/www/mon
-    notifications: { webhook_url: "http://127.0.0.1:8999/hook" }
+    notifications: { webhook_url: "http://127.0.0.1:8999/hook", email: { to: [ops@example.com], from: versa@example.com, host: 127.0.0.1, port: 2525 } }
     builds:
       php: { enabled: true, root: '.', composer_command: 'true' }
     provision:
@@ -99,7 +99,7 @@ environments:
       auto_updates: true
       ssh_hardening: true
       alerts: true
-      monitor: { password: "${MON_PASS}", language: es, vulnerabilities: false }
+      monitor: { password: "${MON_PASS}", language: es, vulnerabilities: false, manage: true }
       %s
 `, c.ssh, key, known, c.db, c.db, c.version, c.extra)), 0o644)
 			versaRun := func(args ...string) (string, error) {
@@ -177,7 +177,18 @@ environments:
 
 			// a service that stays down is sent once, and once more when it is back
 			root(`cat > /tmp/hook.py <<'PY'
-import http.server
+import http.server, socketserver, threading
+class M(socketserver.StreamRequestHandler):
+    def handle(self):
+        say = lambda t: self.wfile.write(t.encode() + b'\r\n'); say('220 x'); data = False
+        for line in self.rfile:
+            line = line.strip()
+            open('/tmp/mails','ab').write(line + b'\n')
+            if data and line != b'.': continue
+            data = line == b'DATA'
+            say('354 go' if data else '250 ok')
+            if line == b'QUIT': return
+threading.Thread(target=socketserver.ThreadingTCPServer(('127.0.0.1',2525),M).serve_forever).start()
 class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         open('/tmp/hooks','ab').write(self.rfile.read(int(self.headers['Content-Length']))+b'\n'); self.send_response(200); self.end_headers()
@@ -201,6 +212,90 @@ systemd-run -q --unit=hook $(command -v python3 || echo /usr/libexec/platform-py
 			wait("🟢")
 			if n := root("grep -c 'nginx está caído' /tmp/hooks"); n != "2" { // a message per line
 				t.Errorf("%s messages, want 2 (down, solved)", n)
+			}
+
+			// administration: nothing without the password again, and files only as the project's owner
+			call := func(method, path, body string) (int, string) {
+				t.Helper()
+				req, _ := http.NewRequest(method, base+"/api/manage/"+path, strings.NewReader(body))
+				resp, err := web.Do(req)
+				if err != nil {
+					return 0, err.Error()
+				}
+				defer resp.Body.Close()
+				b, _ := io.ReadAll(resp.Body)
+				return resp.StatusCode, string(b)
+			}
+			web.Timeout = 2 * time.Minute
+			must := func(code int, want, method, path, body string) string {
+				t.Helper()
+				got, out := call(method, path, body)
+				if got != code || !strings.Contains(out, want) {
+					t.Errorf("%s %s = %d %s, want %d %s", method, path, got, out, code, want)
+				}
+				return out
+			}
+			job := func(path, body, want string) {
+				t.Helper()
+				var j monitor.Job
+				if err := json.Unmarshal([]byte(must(200, `"id"`, "POST", path, body)), &j); err != nil {
+					return
+				}
+				for deadline := time.Now().Add(8 * time.Minute); time.Now().Before(deadline); time.Sleep(3 * time.Second) {
+					_, out := call("GET", "job?id="+j.ID, "")
+					_ = json.Unmarshal([]byte(out), &j)
+					if j.State != "running" {
+						break
+					}
+				}
+				if j.State != want {
+					t.Errorf("%s %s: %s\n%s", path, body, j.State, j.Log)
+				}
+			}
+			root(`cd /var/www/mon && mkdir -p shared && echo A=1 > shared/.env && chown -R deploy shared && chmod 640 shared/.env && echo x > shared/root-only && chmod 600 shared/root-only && ln -sfn /etc shared/out`)
+			must(403, "locked", "POST", "service", `{"unit":"nginx","action":"restart"}`)
+			must(200, "ok", "POST", "unlock", `{"password":"correct horse battery"}`)
+			pid := root("systemctl show -p MainPID nginx")
+			must(200, "ok", "POST", "service", `{"unit":"nginx","action":"restart"}`)
+			if root("systemctl show -p MainPID nginx") == pid {
+				t.Error("nginx wasn't restarted")
+			}
+			must(404, "missing", "POST", "service", `{"unit":"sshd","action":"stop"}`)
+			must(200, "nginx", "GET", "logs?unit=nginx", "")
+			must(200, ".env", "GET", "files?project=mon&path=shared", "")
+			must(400, "outside", "GET", "files?project=mon&path=shared/out", "")
+			must(400, "denied", "GET", "file?project=mon&path=shared/root-only", "")
+			var f monitor.File
+			_ = json.Unmarshal([]byte(must(200, "A=1", "GET", "file?project=mon&path=shared/.env", "")), &f)
+			must(200, "sha", "PUT", "file?project=mon&path=shared/.env&arg="+f.SHA, "A=2\n")
+			must(409, "changed", "PUT", "file?project=mon&path=shared/.env&arg="+f.SHA, "A=3\n")
+			must(200, "ok", "POST", "upload?project=mon&path=shared/up.bin", strings.Repeat("x", 3<<20))
+			if code, out := call("GET", "download?project=mon&path=shared/up.bin", ""); code != 200 || len(out) != 3<<20 {
+				t.Errorf("download: %d, %d bytes", code, len(out))
+			}
+			if got := root("cd /var/www/mon/shared && cat .env && stat -c '%a %U' .env up.bin"); got != "A=2\n640 deploy\n664 deploy" {
+				t.Errorf("files: %q", got)
+			}
+			must(200, "ok", "DELETE", "file?project=mon&path=shared/up.bin", "")
+			must(200, "ok", "POST", "test-alert", "{}")
+			if got := root("cat /tmp/mails"); !strings.Contains(got, "RCPT TO:<ops@example.com>") || !strings.Contains(got, "alerta de prueba") {
+				t.Errorf("mail: %s", got)
+			}
+			job("install", `{"package":"tree"}`, "ok")
+			if got := root("command -v tree"); got == "" {
+				t.Error("tree isn't installed")
+			}
+			job("install", `{"package":"no-such-package"}`, "failed")
+			if c.name == "ubuntu" {
+				job("install", `{"step":"ufw"}`, "ok")
+				if got := root("ufw status"); !strings.Contains(got, "Status: active") || !strings.Contains(got, "9000/tcp") {
+					t.Errorf("the firewall closed the dashboard: %s", got)
+				}
+			}
+			job("upgrade", `{"security":true}`, "ok")
+			must(200, "test-alert", "GET", "audit", "")
+			if got := root("stat -c '%a %U:%G' /run/versa-monitor /run/versa-monitor/manage.sock"); got != "750 root:versa-monitor\n660 root:versa-monitor" {
+				t.Errorf("socket: %q", got)
 			}
 
 			if out, err := versaRun("provision", "vps", "-y"); err != nil || strings.Contains(out, "ssh_hardening") {

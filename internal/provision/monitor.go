@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/user/versaDeploy/internal/config"
 	"github.com/user/versaDeploy/internal/version"
 )
 
@@ -35,14 +36,16 @@ type MonitorSettings struct {
 	Language        string   `json:"language,omitempty"`
 	Vulnerabilities bool     `json:"vulnerabilities"`
 	CertDir         string   `json:"cert_dir,omitempty"` // the domain's certificate, when it has one
+	Manage          bool     `json:"manage,omitempty"`   // the collector runs the dashboard's actions
 }
 
 // MonitorProject is MonitorDir/projects/<name>.json (root only: the webhook is a secret).
 type MonitorProject struct {
-	Name       string `json:"name"`
-	RemotePath string `json:"remote_path"`
-	WebhookURL string `json:"webhook_url,omitempty"`
-	ChatID     string `json:"chat_id,omitempty"`
+	Name       string              `json:"name"`
+	RemotePath string              `json:"remote_path"`
+	WebhookURL string              `json:"webhook_url,omitempty"`
+	ChatID     string              `json:"chat_id,omitempty"`
+	Email      *config.EmailConfig `json:"email,omitempty"`
 }
 
 func (v Vars) monitorPort() int {
@@ -64,8 +67,15 @@ func monitorVersion() string { return strings.TrimPrefix(version.Version, "v") }
 
 func (v Vars) validateMonitor() error {
 	if v.Alerts {
-		if u, err := url.Parse(v.Notifications.WebhookURL); err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" {
-			return fmt.Errorf("provision.alerts needs notifications.webhook_url in the environment")
+		n := v.Notifications
+		if n.Email == nil && n.WebhookURL == "" {
+			return fmt.Errorf("provision.alerts needs notifications.email or notifications.webhook_url in the environment")
+		}
+		if u, err := url.Parse(n.WebhookURL); n.WebhookURL != "" && (err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http") {
+			return fmt.Errorf("notifications.webhook_url is not a URL")
+		}
+		if err := n.Email.Validate(); err != nil {
+			return err
 		}
 	}
 	m := v.Monitor
@@ -107,6 +117,7 @@ func (v Vars) monitorFiles() (Bundle, error) {
 		}
 		cfg.Port, cfg.User, cfg.PasswordHash = v.monitorPort(), cmp.Or(m.User, "admin"), string(hash)
 		cfg.Allow, cfg.Language = m.Allow, cmp.Or(m.Language, "en")
+		cfg.Manage = m.Manage
 		cfg.Vulnerabilities = m.Vulnerabilities == nil || *m.Vulnerabilities
 		if v.Domain != "" {
 			cfg.CertDir = v.CertDir()
@@ -114,7 +125,7 @@ func (v Vars) monitorFiles() (Bundle, error) {
 	}
 	p := MonitorProject{Name: v.Project, RemotePath: v.RemotePath}
 	if v.Alerts {
-		p.WebhookURL, p.ChatID = v.Notifications.WebhookURL, v.Notifications.ChatID
+		p.WebhookURL, p.ChatID, p.Email = v.Notifications.WebhookURL, v.Notifications.ChatID, v.Notifications.Email
 	}
 	b := Bundle{}
 	for name, x := range map[string]any{"monitor.json": cfg, "monitor-project.json": p} {
@@ -171,4 +182,65 @@ func MonitorRemoveBundle() Bundle {
 	common, _ := assets.ReadFile("scripts/common.sh")
 	body, _ := assets.ReadFile("scripts/monitor.sh")
 	return Bundle{"env": []byte("MONITOR_REMOVE=true\n"), "run.sh": slices.Concat(common, []byte("\nstep_monitor() {\n"), body, []byte("\n}\nstep_monitor\n"))}
+}
+
+// ServerSteps are the catalog steps the dashboard can install: they need nothing from a
+// project's deploy.yml. A web server, PHP or a database belong to a project.
+var ServerSteps = []string{"redis", "fail2ban", "ufw", "updates", "system", "python", "node"}
+
+// ServerBundle installs one of ServerSteps. adminIP is never banned by fail2ban.
+func ServerBundle(step, adminIP string, sshPort, cpus, memMB int) (Bundle, error) {
+	if !slices.Contains(ServerSteps, step) {
+		return nil, fmt.Errorf("%q can't be installed from the dashboard", step)
+	}
+	b, err := Build([]string{step}, Vars{SSHPort: sshPort, CPUs: cpus, MemMB: memMB, Swap: "auto", Redis: step == "redis", NodeMajor: Versions("node")[0]})
+	if err != nil {
+		return nil, err
+	}
+	if ip := net.ParseIP(adminIP); ip != nil {
+		b["env"] = append(b["env"], []byte("ADMIN_IP="+ip.String()+"\n")...)
+	}
+	return b, nil
+}
+
+// PackageBundle installs one package of the server's repositories.
+func PackageBundle(name string) (Bundle, error) {
+	if !pkgNameRe.MatchString(name) || len(name) > 100 {
+		return nil, fmt.Errorf("invalid package name %q", name)
+	}
+	return scriptBundle(fmt.Sprintf(`section 'Install %[1]s'
+if package_installed %[1]s; then ok "Already installed"; return 0; fi
+pkg_available %[1]s || die "%[1]s is not in this server's repositories"
+pkg_install %[1]s
+ok "Installed"
+`, name)), nil
+}
+
+// SystemUpgradeBundle installs the pending updates, or only the security ones. Configs
+// changed by hand are kept, and it never reboots.
+func SystemUpgradeBundle(security bool) Bundle {
+	only, flag := "", ""
+	if security {
+		only, flag = "1", " --security"
+	}
+	return scriptBundle(`section 'Upgrade'
+if [ "$PKG_MGR" = apt ]; then
+    if [ -n "` + only + `" ]; then
+        pkgs="$(apt list --upgradable 2>/dev/null | grep -E '^[^/]+/[^ ]*-security' | cut -d/ -f1 | sort -u || true)"
+        # shellcheck disable=SC2086 # one word per package
+        if [ -n "$pkgs" ]; then apt-get install --only-upgrade -y -o Dpkg::Options::=--force-confold $pkgs; fi
+    else
+        apt-get upgrade -y --with-new-pkgs -o Dpkg::Options::=--force-confold
+    fi
+else
+    dnf upgrade -y` + flag + `
+fi
+[ ! -f /var/run/reboot-required ] || warn 'A reboot is required to finish the upgrade'
+ok 'Up to date'
+`)
+}
+
+func scriptBundle(body string) Bundle {
+	common, _ := assets.ReadFile("scripts/common.sh")
+	return Bundle{"env": nil, "run.sh": slices.Concat(common, []byte("\nstep_main() {\n"+body+"}\nstep_main\n"))}
 }

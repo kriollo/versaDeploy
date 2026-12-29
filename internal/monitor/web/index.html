@@ -4,19 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>versa monitor</title>
+<meta name="theme-color" content="#1d3d51">
+<title>versaDeploy</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
+{{if .Manage}}<script src="/manage.js" defer></script>{{end}}
 </head>
 <body>
-<header>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="#overview"><img src="/icon.svg" alt="" width="40" height="40"><span>versa<b>Deploy</b></span></a>
+    {{if .Manage}}<nav aria-label="{{if .ES}}Principal{{else}}Main{{end}}">
+      <a href="#overview" data-t="overview" aria-current="page"></a>
+      <a href="#projects" data-t="files"></a>
+      <a href="#manage" data-t="manage"></a>
+    </nav>{{end}}
+    <form method="post" action="/logout"><button type="submit" class="ghost" data-t="signout"></button></form>
+  </div>
+</header>
+<main id="overview">
   <div>
-    <h1 id="host">versa monitor</h1>
+    <h1 id="host">versaDeploy</h1>
     <p id="about" class="muted"></p>
   </div>
-  <form method="post" action="/logout"><button type="submit" class="plain" data-t="signout"></button></form>
-</header>
-<main>
   <p id="stale" class="banner" role="status" hidden></p>
   <section id="tiles" class="tiles" aria-label="Summary"></section>
 
@@ -63,6 +74,79 @@
     <section class="card"><h2 data-t="versions"></h2><div id="versions"></div></section>
   </div>
 </main>
+{{if .Manage}}
+<main id="projects" hidden>
+  <div class="row">
+    <h1 data-t="files"></h1>
+    <label><span data-t="project"></span> <select id="project"></select></label>
+  </div>
+  <section class="card" id="browser">
+    <div class="row">
+      <div id="crumbs" class="crumbs"></div>
+      <div class="actions">
+        <button type="button" class="plain" id="backup" data-t="backupnow"></button>
+        <button type="button" class="plain" id="uploadbtn" data-t="upload"></button>
+        <input type="file" id="uploadfile" hidden>
+      </div>
+    </div>
+    <div class="actions shortcuts" id="shortcuts"></div>
+    <div id="filelist"></div>
+  </section>
+  <section class="card" id="editor" hidden>
+    <div class="row">
+      <h2 id="editname"></h2>
+      <div class="actions">
+        <button type="button" class="plain" id="editclose" data-t="close"></button>
+        <button type="button" id="editsave" data-t="save"></button>
+      </div>
+    </div>
+    <p id="edithint" class="muted"></p>
+    <textarea id="edittext" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-labelledby="editname"></textarea>
+    <p id="editstate" class="muted" role="status"></p>
+  </section>
+</main>
+<main id="manage" hidden>
+  <h1 data-t="manage"></h1>
+  <div class="two">
+    <section class="card"><h2 data-t="server"></h2><p id="pending" class="muted"></p>
+      <div class="actions">
+        <button type="button" id="upsec" data-t="upsec"></button>
+        <button type="button" class="plain" id="upall" data-t="upall"></button>
+        <button type="button" class="plain" id="testalert" data-t="testalert"></button>
+        <button type="button" class="danger" id="reboot" data-t="rebootnow"></button>
+      </div>
+    </section>
+    <section class="card"><h2 data-t="installtitle"></h2>
+      <form id="installtool" class="actions"><label><span data-t="tool"></span> <select id="tool"></select></label><button type="submit" class="plain" data-t="install"></button></form>
+      <form id="installpkg" class="actions"><label><span data-t="pkgname"></span> <input id="pkg" required pattern="[A-Za-z0-9][A-Za-z0-9+._\-]*" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="htop"></label><button type="submit" class="plain" data-t="install"></button></form>
+      <p class="muted" data-t="installnote"></p>
+    </section>
+  </div>
+  <section class="card" id="jobcard" hidden><div class="row"><h2 id="jobtitle"></h2><span id="jobstate"></span></div><pre id="joblog" class="log" tabindex="0"></pre></section>
+  <section class="card"><h2 data-t="services"></h2><div id="mservices"></div></section>
+  <div class="two">
+    <section class="card"><h2 data-t="jobs"></h2><div id="jobs"></div></section>
+    <section class="card"><h2 data-t="activity"></h2><div id="audit"></div></section>
+  </div>
+</main>
+<dialog id="ask" aria-labelledby="asktitle">
+  <form method="dialog">
+    <h1 id="asktitle"></h1>
+    <p id="asktext"></p>
+    <div id="askpass" hidden>
+      <label for="askpassword" data-t="password"></label>
+      <input id="askpassword" type="password" autocomplete="current-password">
+    </div>
+    <p id="askerror" class="error" role="alert" hidden></p>
+    <div class="actions end"><button value="cancel" class="plain" id="askcancel" formnovalidate data-t="cancel"></button><button value="ok" id="askok"></button></div>
+  </form>
+</dialog>
+<dialog id="logs" aria-labelledby="logstitle">
+  <div class="row"><h1 id="logstitle"></h1><form method="dialog"><button class="plain" data-t="close" autofocus></button></form></div>
+  <pre id="logstext" class="log" tabindex="0"></pre>
+</dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+{{end}}
 <div id="tip" class="tip" role="presentation" hidden></div>
 </body>
 </html>

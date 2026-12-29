@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -19,6 +20,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/user/versaDeploy/internal/notify"
@@ -60,6 +62,8 @@ type State struct {
 
 // Collector reads the server every minute, keeps the history and sends the alerts.
 type Collector struct {
+	kick               chan struct{} // asks for a full sample now
+	latest             atomic.Pointer[Snapshot]
 	Dir, Data, Version string
 	Send               func(p provision.MonitorProject, text string) error
 	Run                func(ctx context.Context, script string) (string, error)
@@ -99,7 +103,7 @@ type logPos struct {
 func NewCollector(version string) *Collector {
 	return &Collector{Dir: provision.MonitorDir, Data: provision.MonitorDataDir, Version: version,
 		Send: func(p provision.MonitorProject, text string) error {
-			return notify.Send(p.WebhookURL, p.ChatID, text, map[string]any{"project": p.Name, "status": "alert"})
+			return sendAlert(p, text)
 		},
 		Run: func(ctx context.Context, script string) (string, error) {
 			cmd := exec.CommandContext(ctx, "/bin/sh")
@@ -115,16 +119,28 @@ func (c *Collector) Loop(ctx context.Context) error {
 	if err := c.load(); err != nil {
 		return err
 	}
+	c.kick = make(chan struct{}, 1)
+	if c.cfg.Manage && c.cfg.PasswordHash != "" {
+		go func() {
+			if err := newManager(c).listen(ctx); err != nil {
+				log.Printf("manage: %v", err)
+			}
+		}()
+	}
 	timer := time.NewTicker(tick)
 	defer timer.Stop()
-	for n := 0; ; n++ {
-		if err := c.Tick(ctx, n%slowEvery == 0); err != nil && ctx.Err() == nil {
+	full := true
+	for n := 1; ; n++ {
+		if err := c.Tick(ctx, full); err != nil && ctx.Err() == nil {
 			log.Printf("collect: %v", err)
 		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-timer.C:
+			full = n%slowEvery == 0
+		case <-c.kick: // an action changed something
+			full = true
 		}
 	}
 }
@@ -164,7 +180,7 @@ func readJSON(file string, into any) {
 
 // Tick takes one sample. With full it also reads what changes slowly.
 func (c *Collector) Tick(ctx context.Context, full bool) error {
-	c.readProjects()
+	c.projects = readProjects(c.Dir)
 	var list []Project
 	for _, p := range c.projects {
 		list = append(list, Project{p.Name, p.RemotePath})
@@ -219,6 +235,7 @@ func (c *Collector) Tick(ctx context.Context, full bool) error {
 	}
 
 	c.state.Snapshot = s
+	c.latest.Store(s)
 	c.state.Findings = Check(s, c.cfg.Language)
 	if f, ok := vulnFinding(c.state.Vulns, c.cfg.Language); ok {
 		c.state.Findings = sortFindings(append(c.state.Findings, f))
@@ -246,11 +263,21 @@ func (c *Collector) scan(ctx context.Context, s Snapshot, list []Project) {
 }
 
 func vulnFinding(vs []Vuln, lang string) (Finding, bool) {
-	n := 0
+	n, critical := 0, 0
 	for _, v := range vs {
 		if v.Fixed != "" && (v.Severity == "critical" || v.Severity == "high") {
 			n++
+			if v.Severity == "critical" {
+				critical++
+			}
 		}
+	}
+	if critical > 0 { // also an alert
+		f := Finding{ID: "vulns-critical", Level: Critical, Title: fmt.Sprintf("%d critical vulnerabilities already have a fix (%d serious ones in all)", critical, n), Fix: "Update the packages in the vulnerability list"}
+		if lang == "es" {
+			f.Title, f.Fix = fmt.Sprintf("%d vulnerabilidades críticas ya tienen arreglo (%d graves en total)", critical, n), "Actualiza los paquetes de la lista de vulnerabilidades"
+		}
+		return f, true
 	}
 	f := Finding{ID: "vulns", Level: Warning, Title: fmt.Sprintf("%d serious vulnerabilities already have a fix", n), Fix: "Update the packages in the vulnerability list"}
 	if lang == "es" {
@@ -259,15 +286,15 @@ func vulnFinding(vs []Vuln, lang string) (Finding, bool) {
 	return f, n > 0
 }
 
-func (c *Collector) readProjects() {
-	c.projects = nil
-	files, _ := filepath.Glob(filepath.Join(c.Dir, "projects", "*.json"))
+func readProjects(dir string) (out []provision.MonitorProject) {
+	files, _ := filepath.Glob(filepath.Join(dir, "projects", "*.json"))
 	for _, f := range files {
 		var p provision.MonitorProject
 		if readJSON(f, &p); p.Name != "" {
-			c.projects = append(c.projects, p)
+			out = append(out, p)
 		}
 	}
+	return out
 }
 
 // point turns two samples into rates; the first one after a start gives none.
@@ -501,7 +528,7 @@ func (c *Collector) alert() error {
 			head = []string{"necesita atención", "resuelto"}[i]
 		}
 		// a problem nobody received is sent again in the next minute
-		if c.notify(fmt.Sprintf("[%s] %s\n%s", c.state.Snapshot.Host, head, strings.Join(lines, "\n"))) && i == 0 {
+		if notifyAll(c.projects, c.Send, fmt.Sprintf("[%s] %s\n%s", c.state.Snapshot.Host, head, strings.Join(lines, "\n"))) && i == 0 {
 			for _, a := range told {
 				a.Sent = true
 			}
@@ -510,18 +537,58 @@ func (c *Collector) alert() error {
 	return c.write("alerts.json", c.alerts)
 }
 
-// notify sends text once per webhook (several projects usually share one) and reports
+// sendAlert reaches a project's webhook and mail. One of them is enough: the other one's
+// failure must not repeat the message every minute.
+func sendAlert(p provision.MonitorProject, text string) error {
+	err := sendAll(p, text)
+	var some *partialError
+	if errors.As(err, &some) {
+		log.Printf("alert for %s: %v", p.Name, err)
+		return nil
+	}
+	return err
+}
+
+// partialError: one destination failed and the other one got the message.
+type partialError struct{ error }
+
+func sendAll(p provision.MonitorProject, text string) error {
+	var errs []error
+	n := 0
+	if p.WebhookURL != "" {
+		n++
+		if err := notify.Send(p.WebhookURL, p.ChatID, text, map[string]any{"project": p.Name, "status": "alert"}); err != nil {
+			errs = append(errs, fmt.Errorf("webhook: %w", err))
+		}
+	}
+	if p.Email != nil {
+		n++
+		if err := notify.Mail(p.Email, text); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	err := errors.Join(errs...)
+	if len(errs) > 0 && len(errs) < n {
+		return &partialError{err}
+	}
+	return err
+}
+
+// notifyAll sends text once per destination (several projects usually share one) and reports
 // whether somebody received it, or nobody asked for alerts.
-func (c *Collector) notify(text string) bool {
+func notifyAll(projects []provision.MonitorProject, send func(provision.MonitorProject, string) error, text string) bool {
 	sent := map[string]bool{}
 	ok := false
-	for _, p := range c.projects {
+	for _, p := range projects {
 		key := p.WebhookURL + " " + p.ChatID
-		if p.WebhookURL == "" || sent[key] {
+		if p.Email != nil {
+			key += fmt.Sprint(*p.Email)
+		}
+		if p.WebhookURL == "" && p.Email == nil || sent[key] {
 			continue
 		}
 		sent[key] = true
-		if err := c.Send(p, text); err != nil {
+		if err := send(p, text); err != nil {
 			log.Printf("alert for %s: %v", p.Name, err)
 			continue
 		}

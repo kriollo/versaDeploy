@@ -8,7 +8,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- **Optional monitor** (`provision.monitor`): a password-protected, read-only HTTPS dashboard on the server with usage charts, what needs attention, known vulnerabilities of system and app packages, services, databases, backups, ports and certificates. Installed only on request; `versa monitor <env>` shows it and `--remove` uninstalls it. See [the guide](doc/SERVICES.md#11-monitor-alerts-and-versa-doctor).
+- **Optional monitor** (`provision.monitor`): a password-protected HTTPS dashboard on the server with usage charts, what needs attention, known vulnerabilities of system and app packages, services, databases, backups, ports and certificates. Installed only on request; `versa monitor <env>` shows it and `--remove` uninstalls it. See [the guide](doc/SERVICES.md#11-monitor-alerts-and-versa-doctor).
+- **Administration from the dashboard** (`provision.monitor.manage: true`, off by default): start, stop, restart and read the logs of services, install security updates, tools and packages, back up a database, reboot the server, and browse, edit, upload and download the files of each project. It asks for the password again, runs a fixed list of actions, opens files as the project's user (never root) and keeps a log of who did what.
+- **E-mail notifications** (`notifications.email`): deploy results and server alerts by SMTP, alone or together with the webhook.
 - **Alerts** (`provision.alerts`): disk full, service down, failed backup, expiring certificate and other critical problems go to the project's webhook, once when they start and once when they end.
 - **`versa doctor <env>`** checks a server from your machine and says what to fix, without installing anything (`--vulns`, `--json`).
 - **`provision.swap`**, **`provision.auto_updates`** and **`provision.ssh_hardening`**: swap and kernel settings, daily security updates, and SSH with keys only.

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/mail"
 	"os"
 	"path"
 	"path/filepath"
@@ -175,7 +176,7 @@ type ProvisionConfig struct {
 	Monitor         *MonitorConfig `yaml:"monitor,omitempty"`          // dashboard on the server
 }
 
-// MonitorConfig is the optional dashboard served by the server itself (HTTPS, read-only).
+// MonitorConfig is the optional dashboard served by the server itself (HTTPS).
 type MonitorConfig struct {
 	Port            int      `yaml:"port,omitempty"` // default 9000
 	User            string   `yaml:"user,omitempty"` // default admin
@@ -183,6 +184,7 @@ type MonitorConfig struct {
 	Allow           []string `yaml:"allow,omitempty"`
 	Language        string   `yaml:"language,omitempty"`        // en | es
 	Vulnerabilities *bool    `yaml:"vulnerabilities,omitempty"` // default true: asks osv.dev about the installed packages
+	Manage          bool     `yaml:"manage,omitempty"`          // services, updates, installs, reboot and the projects' files
 }
 
 // ProvisionSSHConfig overrides the environment's SSH settings for the admin (root)
@@ -378,6 +380,9 @@ func (c *Config) Validate() error {
 
 // Validate validates a single environment configuration
 func (e *Environment) Validate(envName string) error {
+	if err := e.Notifications.Email.Validate(); err != nil {
+		return fmt.Errorf("environment %s: %w", envName, err)
+	}
 	if _, err := path.Match(e.DeployTags, ""); err != nil {
 		return verserrors.New(verserrors.CodeConfigInvalid, fmt.Sprintf("Environment %s: invalid deploy_tags pattern %q", envName, e.DeployTags), "Use a glob such as \"v*\" or \"release-*\".", err)
 	}
@@ -770,6 +775,43 @@ type NotificationConfig struct {
 	OnSuccess  bool   `yaml:"on_success"`  // Send notification on successful deploy
 	OnFailure  bool   `yaml:"on_failure"`  // Send notification on failed deploy (and "recovered" on the next success)
 	ChatID     string `yaml:"chat_id"`     // Telegram chat, with webhook_url https://api.telegram.org/bot<token>/sendMessage
+
+	Email *EmailConfig `yaml:"email"` // the same messages by mail
+}
+
+// EmailConfig is an SMTP account that sends the notifications.
+type EmailConfig struct {
+	To       []string `yaml:"to"`
+	From     string   `yaml:"from"` // default: user
+	Host     string   `yaml:"host"`
+	Port     int      `yaml:"port"` // default 587 (STARTTLS); 465 is TLS from the start
+	User     string   `yaml:"user"`
+	Password string   `yaml:"password"` // use ${VAR}
+}
+
+// Validate checks the account; the addresses end up in the message's headers.
+func (e *EmailConfig) Validate() error {
+	if e == nil {
+		return nil
+	}
+	if e.From == "" {
+		e.From = e.User
+	}
+	if e.Port == 0 {
+		e.Port = 587
+	}
+	if e.Host == "" || len(e.To) == 0 {
+		return fmt.Errorf("notifications.email needs host and to")
+	}
+	if e.Port < 1 || e.Port > 65535 {
+		return fmt.Errorf("notifications.email.port must be 1-65535 (got %d)", e.Port)
+	}
+	for _, a := range append([]string{e.From}, e.To...) {
+		if _, err := mail.ParseAddress(a); err != nil {
+			return fmt.Errorf("notifications.email: %q is not an address", a)
+		}
+	}
+	return nil
 }
 
 // HookConfig represents a single post-deploy hook, which can be a simple string or a parallel block

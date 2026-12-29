@@ -183,9 +183,10 @@ environments:
     #   swap: auto                   # 2 to 4 GB of swap when the server has none (or "2G")
     #   auto_updates: true           # the distro's security updates, every day; never reboots
     #   ssh_hardening: true          # SSH with keys only: check first that everybody has a key
-    #   alerts: true                 # disk full, service down, backup failed… to notifications.webhook_url
-    #   monitor:                     # read-only dashboard on the server: https://<domain>:9000
+    #   alerts: true                 # disk full, service down, backup failed… to notifications (webhook or email)
+    #   monitor:                     # dashboard on the server: https://<domain>:9000
     #     password: ${MONITOR_PASS}  # 12 characters or more
+    #     manage: true               # also restart services, install updates, reboot and edit files
     #     # port: 9000
     #     # user: admin
     #     # allow: ["203.0.113.10"]  # only these IPs or CIDRs may connect
@@ -216,6 +217,7 @@ environments:
     #   webhook_url: "https://hooks.slack.com/services/xxx/yyy/zzz"
     #   on_success: true
     #   on_failure: true
+    #   email: { to: [you@example.com], host: smtp.gmail.com, port: 587, user: you@gmail.com, password: "${SMTP_PASS}" }
     #   # Telegram: webhook_url: "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage"
     #   # chat_id: "-1001234567890"
 

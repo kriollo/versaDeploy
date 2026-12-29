@@ -41,6 +41,17 @@ var agentServeCmd = &cobra.Command{
 	},
 }
 
+// agentFileCmd runs as a project's owner, started by the collector.
+var agentFileCmd = &cobra.Command{
+	Use: "file OP ROOT PATH ARG", Short: "One operation of the dashboard's file browser", Args: cobra.ExactArgs(4),
+	Run: func(_ *cobra.Command, a []string) {
+		if err := monitor.FileOp(a[0], a[1], a[2], a[3], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err) // the collector reads the code
+			os.Exit(1)
+		}
+	},
+}
+
 var monitorCmd = &cobra.Command{
 	Use:   "monitor [environment]",
 	Short: "Show (or remove) the dashboard installed on the server",
@@ -169,6 +180,6 @@ func init() {
 	monitorCmd.Flags().BoolP("yes", "y", false, "Don't ask for confirmation")
 	doctorCmd.Flags().Bool("json", false, "Print everything as JSON")
 	doctorCmd.Flags().Bool("vulns", false, "List the known vulnerabilities of the system's packages (osv.dev)")
-	agentCmd.AddCommand(agentCollectCmd, agentServeCmd)
+	agentCmd.AddCommand(agentCollectCmd, agentServeCmd, agentFileCmd)
 	rootCmd.AddCommand(agentCmd, monitorCmd, doctorCmd)
 }

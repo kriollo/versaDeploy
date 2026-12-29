@@ -1736,11 +1736,11 @@ func (d *Deployer) performHealthCheck(previousLock *state.DeployLock, sshClient 
 
 // sendNotification sends a webhook notification about the deployment result.
 func (d *Deployer) sendNotification(releaseVersion, commit string, deployErr error, duration time.Duration) {
-	if d.env.Notifications.WebhookURL == "" {
+	n := d.env.Notifications
+	if n.WebhookURL == "" && n.Email == nil {
 		return
 	}
 
-	n := d.env.Notifications
 	isSuccess := deployErr == nil
 	// with on_failure, the first success after a failure is sent too ("recovered")
 	recovered := isSuccess && d.prevStatus == "failure" && n.OnFailure
@@ -1773,19 +1773,25 @@ func (d *Deployer) sendNotification(releaseVersion, commit string, deployErr err
 	if logTail != "" {
 		text += "\n```\n" + logTail + "\n```"
 	}
-	err := notify.Send(n.WebhookURL, n.ChatID, text, map[string]any{
-		"project":     d.cfg.Project,
-		"environment": d.envName,
-		"release":     releaseVersion,
-		"commit":      commit,
-		"status":      status,
-		"error":       errorMsg,
-		"duration_s":  duration.Seconds(),
-		"timestamp":   time.Now().UTC().Format(time.RFC3339),
-		"tags":        d.tags,
-		"log_tail":    logTail,
-	})
-	if err != nil {
+	var err, mailErr error
+	if n.WebhookURL != "" {
+		err = notify.Send(n.WebhookURL, n.ChatID, text, map[string]any{
+			"project":     d.cfg.Project,
+			"environment": d.envName,
+			"release":     releaseVersion,
+			"commit":      commit,
+			"status":      status,
+			"error":       errorMsg,
+			"duration_s":  duration.Seconds(),
+			"timestamp":   time.Now().UTC().Format(time.RFC3339),
+			"tags":        d.tags,
+			"log_tail":    logTail,
+		})
+	}
+	if n.Email != nil {
+		mailErr = notify.Mail(n.Email, text)
+	}
+	if err = errors.Join(err, mailErr); err != nil {
 		d.log.Warn("Failed to send deployment notification: %v", err)
 		return
 	}

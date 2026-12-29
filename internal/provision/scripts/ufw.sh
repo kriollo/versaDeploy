@@ -8,6 +8,13 @@ rules() {
     for p in "$SSH_PORT" $(sshd -T 2>/dev/null | awk '$1=="port" {print $2}'); do ufw allow "${p}/tcp" comment "SSH" >/dev/null; done
     ufw allow 80/tcp comment "HTTP" >/dev/null
     ufw allow 443/tcp comment "HTTPS" >/dev/null
+    # the monitor's dashboard, installed before the firewall
+    if [ -f /etc/versa-monitor/firewall ]; then
+        local port from ip
+        read -r port from < /etc/versa-monitor/firewall || true
+        if [ -z "$from" ]; then ufw allow "${port}/tcp" comment versa-monitor >/dev/null; fi
+        for ip in $from; do ufw allow from "$ip" to any port "$port" proto tcp comment versa-monitor >/dev/null; done
+    fi
 }
 if package_installed ufw && ufw status | grep -q '^Status: active'; then
     # an active firewall keeps its policy and rules: only the ports the site needs are added

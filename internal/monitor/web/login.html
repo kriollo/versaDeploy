@@ -4,13 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>versa monitor</title>
+<title>versaDeploy</title>
+<meta name="theme-color" content="#1d3d51">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="login">
 <main>
   <form method="post" action="/login" class="card">
-    <h1>versa monitor</h1>
+    <h1><img src="/logo.webp" alt="versaDeploy" width="360" height="340"></h1>
+    <p class="muted">{{if .ES}}Monitor y administración del servidor{{else}}Server monitor and administration{{end}}</p>
     {{if .Message}}<p class="error" role="alert">{{.Message}}</p>{{end}}
     <label for="username">{{if .ES}}Usuario{{else}}User{{end}}</label>
     <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required autofocus>

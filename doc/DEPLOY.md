@@ -564,6 +564,8 @@ Payload:
 }
 ```
 
+For mail, add `email: { to: [you@example.com], host: smtp.example.com, port: 587, user: …, password: "${SMTP_PASS}" }`, with or without `webhook_url`: see [SERVICES §11](SERVICES.md#e-mail).
+
 ---
 
 ## Deploy history

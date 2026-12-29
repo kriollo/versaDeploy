@@ -554,6 +554,8 @@ Contenido:
 }
 ```
 
+Por correo, agrega `email: { to: [tu@ejemplo.com], host: smtp.ejemplo.com, port: 587, user: …, password: "${SMTP_PASS}" }`, con o sin `webhook_url`: ver [SERVICES §11](SERVICES.md#e-mail).
+
 ---
 
 ## Historial de deploys { #deploy-history }

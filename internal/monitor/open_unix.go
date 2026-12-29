@@ -19,3 +19,18 @@ func shareWithGroup(file string, dir os.FileInfo) error {
 	}
 	return os.Chmod(file, 0640) //nolint:gosec // the dashboard's own group
 }
+
+func ownerOf(fi os.FileInfo) (uid int, ok bool) {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, false
+	}
+	return int(st.Uid), true
+}
+
+// keepGroup is best effort: only a member of the group can.
+func keepGroup(file string, old os.FileInfo) {
+	if st, ok := old.Sys().(*syscall.Stat_t); ok {
+		_ = os.Chown(file, -1, int(st.Gid))
+	}
+}

@@ -1,8 +1,8 @@
 'use strict';
-// Read-only dashboard. Everything the server reports is inserted as text, never as HTML.
+// The dashboard; its actions are in manage.js. Everything the server reports is inserted as text, never as HTML.
 const es = document.documentElement.lang === 'es';
 const T = es ? {
-  signout: 'Salir', findings: 'Qué necesita atención', usage: 'Uso del servidor', range: 'Período', d7: '7 días', d30: '30 días',
+  signout: 'Salir', overview: 'Resumen', files: 'Proyectos', manage: 'Administrar', findings: 'Qué necesita atención', usage: 'Uso del servidor', range: 'Período', d7: '7 días', d30: '30 días',
   vulns: 'Vulnerabilidades', show: 'Mostrar', withfix: 'Con arreglo disponible', allvulns: 'Todas', where: 'De', everywhere: 'Todo', system: 'Sistema',
   apps: 'Proyectos', services: 'Servicios', databases: 'Bases de datos', disks: 'Discos', processes: 'Procesos con más memoria', security: 'Seguridad', ports: 'Puertos abiertos', versions: 'Versiones',
   critical: 'Crítico', warning: 'Aviso', info: 'Sugerencia', high: 'Alta', medium: 'Media', low: 'Baja', unknown: 'Sin dato', criticalV: 'Crítica',
@@ -15,7 +15,7 @@ const T = es ? {
   engine: 'Motor', size: 'Tamaño', conns: 'Conexiones', used: 'Usado', free: 'Libre', process: 'Proceso', user: 'Usuario', port: 'Puerto', from: 'Accesible desde', internet: 'cualquier dirección', local: 'este servidor',
   firewall: 'Firewall', no: 'no', yes: 'sí', sshpass: 'SSH con contraseña', sshfail: 'Accesos SSH fallidos (24 h)', banned: 'IP bloqueadas ahora (fail2ban)', secup: 'Actualizaciones de seguridad pendientes', auto: 'Actualizaciones automáticas', cert: 'Certificado', until: 'hasta', reboot: 'Falta reiniciar', system2: 'Sistema', kernel: 'Kernel', items: 'puntos', ago: 'hace', table: 'Ver como tabla', time: 'Hora', down: 'caído', active: 'activo', inactive: 'detenido', attention: 'Por revisar',
 } : {
-  signout: 'Sign out', findings: 'What needs attention', usage: 'Server usage', range: 'Period', d7: '7 days', d30: '30 days',
+  signout: 'Sign out', overview: 'Overview', files: 'Projects', manage: 'Manage', findings: 'What needs attention', usage: 'Server usage', range: 'Period', d7: '7 days', d30: '30 days',
   vulns: 'Vulnerabilities', show: 'Show', withfix: 'With a fix available', allvulns: 'All', where: 'In', everywhere: 'Everything', system: 'System',
   apps: 'Projects', services: 'Services', databases: 'Databases', disks: 'Disks', processes: 'Processes using the most memory', security: 'Security', ports: 'Open ports', versions: 'Versions',
   critical: 'Critical', warning: 'Warning', info: 'Suggestion', high: 'High', medium: 'Medium', low: 'Low', unknown: 'No data', criticalV: 'Critical',
@@ -85,7 +85,7 @@ let points = [];
 function renderState() {
   const s = state.snapshot;
   $('host').textContent = s.host;
-  document.title = s.host + ' · versa monitor';
+  document.title = s.host + ' · versaDeploy';
   $('about').textContent = [s.os_name, `${s.cpus} CPU`, mb(s.mem.total_mb) + ' RAM', `${T.uptime} ${span(s.uptime_s)}`].filter(Boolean).join(' · ');
   const old = (Date.now() - Date.parse(s.time)) / 60000;
   $('stale').hidden = old < 5;
@@ -284,6 +284,7 @@ function chartTable(details, c) {
   ], points.toReversed().slice(0, 200));
 }
 function drawCharts() {
+  if ($('overview').hidden) return; // no width to measure
   const cards = $('charts').children;
   CHARTS.forEach((c, i) => {
     drawChart(cards[i], c);
@@ -308,7 +309,7 @@ async function refresh() {
     const range = document.querySelector('input[name=range]:checked').value;
     [points, state] = await Promise.all([get('/api/history?range=' + range), get('/api/state')]);
     drawCharts();
-    if (state) renderState(); else { $('stale').hidden = false; $('stale').textContent = T.nodata; }
+    if (state) { renderState(); dispatchEvent(new Event('state')); } else { $('stale').hidden = false; $('stale').textContent = T.nodata; }
   } catch (e) {
     if (e.message !== 'signed out') { console.error(e); $('stale').hidden = false; $('stale').textContent = T.offline; }
   } finally {
@@ -317,7 +318,8 @@ async function refresh() {
   }
 }
 
-document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
+// manage.js adds its own words
+document.querySelectorAll('[data-t]').forEach(e => { if (T[e.dataset.t]) e.textContent = T[e.dataset.t]; });
 $('charts').append(...CHARTS.map(chartCard));
 $('ranges').addEventListener('change', refresh);
 $('vfix').addEventListener('change', renderVulns);

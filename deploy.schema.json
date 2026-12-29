@@ -307,7 +307,21 @@
         "webhook_url": { "type": "string", "format": "uri", "description": "URL that receives a POST for deploy events (Slack, Teams, Discord, Telegram: https://api.telegram.org/bot<token>/sendMessage)." },
         "on_success": { "type": "boolean", "default": false, "description": "Notify successful deploys." },
         "on_failure": { "type": "boolean", "default": false, "description": "Notify failed deploys (and the next success as recovered)." },
-        "chat_id": { "type": "string", "description": "Telegram chat id." }
+        "chat_id": { "type": "string", "description": "Telegram chat id." },
+        "email": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["to", "host"],
+          "description": "The same messages by mail, through an SMTP account.",
+          "properties": {
+            "to": { "type": "array", "items": { "type": "string" } },
+            "from": { "type": "string", "description": "Default: user." },
+            "host": { "type": "string", "examples": ["smtp.gmail.com"] },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 587, "description": "587 uses STARTTLS; 465, TLS from the start." },
+            "user": { "type": "string" },
+            "password": { "type": "string", "description": "Use ${VAR}." }
+          }
+        }
       }
     },
 
@@ -377,18 +391,19 @@
         "swap": { "type": "string", "examples": ["auto", "2G"], "description": "Swap file (auto: 2 to 4 GB, like the RAM) when the server has none, plus kernel settings." },
         "auto_updates": { "type": "boolean", "description": "Install the distro's security updates every day (never reboots)." },
         "ssh_hardening": { "type": "boolean", "description": "SSH with keys only: no password logins." },
-        "alerts": { "type": "boolean", "description": "Send server problems (disk, services, backups, certificates) to notifications.webhook_url." },
+        "alerts": { "type": "boolean", "description": "Send server problems (disk, services, backups, certificates) to notifications.webhook_url and notifications.email." },
         "monitor": {
           "type": ["object", "null"],
           "additionalProperties": false,
           "required": ["password"],
-          "description": "Optional read-only dashboard served by the server over HTTPS.",
+          "description": "Optional dashboard served by the server over HTTPS.",
           "properties": {
             "port": { "type": "integer", "minimum": 1024, "maximum": 65535, "default": 9000 },
             "user": { "type": "string", "default": "admin" },
             "password": { "type": "string", "description": "12 to 72 characters. Use ${VAR}: only its hash reaches the server." },
             "allow": { "type": ["array", "null"], "items": { "type": "string" }, "description": "IPs or CIDRs that may connect (default: any)." },
             "language": { "enum": ["en", "es"], "default": "en", "description": "Dashboard and alerts." },
+            "manage": { "type": "boolean", "default": false, "description": "Let the dashboard restart services, install updates and tools, reboot and edit the projects' files (asks for the password again)." },
             "vulnerabilities": { "type": "boolean", "default": true, "description": "Ask osv.dev about the installed packages (sends names and versions)." }
           }
         },

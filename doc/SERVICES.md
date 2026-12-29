@@ -252,11 +252,12 @@ The **DB backups** step installs `/usr/local/sbin/versa-backup-<project>` and a 
 | `postgres_version` / `mariadb_version` | the distro's | Major PostgreSQL (`"17"`) or MariaDB (`"11.8"`) for a **fresh** install: from the projects' own repositories on apt, from the module streams or packages on dnf. An existing server is never upgraded |
 | `swap` | - | `auto` or a size (`2G`) |
 | `auto_updates` / `ssh_hardening` | `false` | See §5 |
-| `alerts` | `false` | Send the server's problems to `notifications.webhook_url` (§11) |
+| `alerts` | `false` | Send the server's problems to `notifications.webhook_url` and `notifications.email` (§11) |
 | `monitor.password` | - | Turns the dashboard on. 12 to 72 characters; use `${VAR}` |
 | `monitor.port` / `user` / `language` | `9000` / `admin` / `en` | Language of the dashboard and the alerts: `en` or `es` |
 | `monitor.allow` | `[]` | IPs or CIDRs that may connect; empty: any |
 | `monitor.vulnerabilities` | `true` | Ask osv.dev about the installed packages |
+| `monitor.manage` | `false` | Services, updates, installs, reboot and the projects' files from the dashboard (§11) |
 | `backup_keep` | `7` | Dumps kept |
 | `ssl_self_signed` | `false` | SSL step makes a self-signed certificate instead of asking Let's Encrypt |
 | `packages` | `[]` | Extra system packages the app needs (OCR, image tools…), installed by the base step, never upgraded. One added later makes the base step pending (`absent (missing: zbar-tools)`): Services → `I` or `versa provision <env>` installs only what's missing |
@@ -389,10 +390,39 @@ The dashboard shows CPU, memory, disk, load, network and web requests (last hour
 
 - **Alerts**: a critical problem is sent once, and once more when it is solved. A service has to be down for 3 minutes, so a deploy's restart doesn't count. `alerts` works without the dashboard, and then no port is opened.
 - **Vulnerabilities**: twice a day the monitor sends the **names and versions** of the installed packages (system, Composer, npm, pip and Go binaries) to [osv.dev](https://osv.dev), nothing else. Rocky, Alma and RHEL use their own `dnf` advisories, whose details also come from osv.dev. `vulnerabilities: false` turns it off. The kernel isn't listed (any kernel has thousands of open CVEs): pending updates and reboots cover it.
-- **Security**: HTTPS only, 5 wrong passwords lock an address for 15 minutes, and only the password's hash reaches the server. The dashboard is read-only: it runs as its own unprivileged user and reads files written by the collector, which runs as root and opens no port. Set `allow` when you can: it also limits the firewall rule. If your provider has its own firewall, open the port there too.
+- **Security**: HTTPS only, 5 wrong passwords lock an address for 15 minutes, and only the password's hash reaches the server. The dashboard runs as its own unprivileged user and reads files written by the collector, which runs as root and opens no port. Set `allow` when you can: it also limits the firewall rule. If your provider has its own firewall, open the port there too.
 - **Certificate**: the domain's Let's Encrypt certificate when the server has it. Otherwise a self-signed one: the browser warns once; compare the fingerprint with the one `versa monitor` shows.
 - **One monitor per server**: each project adds itself with its own `versa provision`, and its alerts go to its own webhook. `versa provision` updates it after a versa update.
 - **Cost**: one short check per minute with low priority. History takes a few MB in `/var/lib/versa-monitor`.
+
+### Administration
+
+`monitor.manage: true` adds two sections to the dashboard:
+
+- **Projects**: browse each project's folder, edit text files up to 1 MB, upload (200 MB), download and delete files, and back up its database now. Files are opened **as the owner of `remote_path`**, never as root, and links that leave the project are refused. What you change outside `shared/` lasts until the next deploy.
+- **Manage**: start, stop, restart, reload and read the logs of the web server, databases, caches and your apps' services; install security updates or all of them; install Redis, Fail2ban, UFW, automatic updates, swap, Python, Node.js or any package of the server's repositories; reboot; send a test alert.
+
+It asks for the password again and stays open 15 minutes without use (2 hours at most) or until you sign out. Every action is written to **Activity** with the address it came from, and to `journalctl -u versa-monitor`. With alerts on, you get a message when somebody administers from a new address, when the server is rebooted, or after 5 wrong passwords.
+
+> Whoever has the password can change the server. Use a long one, and set `monitor.allow` to your addresses when they are fixed.
+
+There is no web terminal, and databases, PHP and the web server are still installed with `versa provision`: they depend on your `deploy.yml`.
+
+### E-mail
+
+```yaml
+environments:
+  production:
+    notifications:
+      email:
+        to: [you@example.com]
+        host: smtp.gmail.com
+        port: 587                  # 465 for TLS from the start
+        user: you@gmail.com
+        password: ${SMTP_PASS}     # Gmail: an app password
+```
+
+`provision.alerts: true` sends the server's critical problems there: disk, memory or CPU saturated, a service down, a failed backup, an expiring certificate, or a critical vulnerability that has a fix. The same account sends the deploys' results. The SMTP password is stored on the server in a file only root can read.
 
 ## 12. Testing
 
