@@ -105,7 +105,7 @@ func appendHistory(c *ssh.Client, dir string, e HistoryEntry, logData []byte) (s
 	entries = append(entries, e)
 	for i := range len(entries) - historyLogs {
 		if entries[i].Log != "" {
-			c.Remove(path.Join(dir, entries[i].Log))
+			_ = c.Remove(path.Join(dir, entries[i].Log))
 			entries[i].Log = ""
 		}
 	}

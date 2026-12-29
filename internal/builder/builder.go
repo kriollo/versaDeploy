@@ -12,7 +12,6 @@ import (
 	"github.com/user/versaDeploy/internal/builder/lang"
 	"github.com/user/versaDeploy/internal/changeset"
 	"github.com/user/versaDeploy/internal/config"
-	"github.com/user/versaDeploy/internal/fsutil"
 	"github.com/user/versaDeploy/internal/logger"
 	"golang.org/x/sync/errgroup"
 )
@@ -299,11 +298,6 @@ func (b *Builder) cleanupIgnoredPaths() error {
 	return nil
 }
 
-// calculateDirSize calculates the total size of a directory recursively
-func (b *Builder) calculateDirSize(path string) (int64, error) {
-	return fsutil.CalculateDirSize(path)
-}
-
 func insideDir(dir, p string) bool {
 	rel, err := filepath.Rel(dir, p)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
@@ -342,8 +336,11 @@ func copyFile(src, dst string) error {
 	}
 	defer destFile.Close()
 
-	_, err = io.Copy(destFile, sourceFile)
-	if err != nil {
+	if _, err := io.Copy(destFile, sourceFile); err != nil {
+		return err
+	}
+	// a full disk can fail only here: the release would ship a file cut short
+	if err := destFile.Close(); err != nil {
 		return err
 	}
 

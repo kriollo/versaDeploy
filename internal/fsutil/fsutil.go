@@ -85,6 +85,9 @@ func copyFile(src, dst string, d os.DirEntry) error {
 	}
 	defer out.Close()
 
-	_, err = io.Copy(out, in)
-	return err
+	if _, err := io.Copy(out, in); err != nil {
+		return err
+	}
+	// a full disk or a network mount can fail only here: the copy would be cut short
+	return out.Close()
 }

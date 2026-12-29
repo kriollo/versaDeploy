@@ -3,6 +3,7 @@ package deployer
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -256,7 +257,9 @@ func (d *Deployer) connectAndLock() (*ssh.Client, func(), error) {
 		select {
 		case <-sig:
 			d.log.Warn("Interrupted: releasing the deployment lock")
-			_ = c.ReleaseLock(lockDir)
+			if err := c.ReleaseLock(lockDir); err != nil {
+				d.log.Warn("Failed to release deployment lock %s: %v", lockDir, err)
+			}
 			os.Exit(130)
 		case <-done:
 		}
@@ -472,7 +475,7 @@ func (d *Deployer) uploadRelease(c *ssh.Client, a *PrebuiltArtifact, previousLoc
 		if previousLock != nil {
 			if err := d.uploadDelta(c, a, previousLock.LastDeploy.ReleaseDir, hashes, stagingDir); err != nil {
 				d.log.Warn("Incremental upload not possible, uploading full release: %v", err)
-				c.ExecuteCommand("rm -rf -- " + ssh.ShellQuote(stagingDir))
+				d.cleanRemote(c, "rm -rf -- "+ssh.ShellQuote(stagingDir))
 			} else {
 				uploaded = true
 			}
@@ -492,17 +495,29 @@ func (d *Deployer) uploadRelease(c *ssh.Client, a *PrebuiltArtifact, previousLoc
 
 	if hashes != nil {
 		hashFile := stagingDir + "/" + artifact.HashFileName
-		c.Remove(hashFile) // may be a hardlink into the previous release: never write through it
+		// may be a hardlink into the previous release: never write through it. Kept, it would
+		// list the previous release's hashes and the next delta would skip changed files.
+		if err := c.Remove(hashFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("failed to replace %s: %w", hashFile, err)
+		}
 		if err := c.WriteRemoteBytes(hashFile, artifact.EncodeHashes(hashes)); err != nil {
 			d.log.Warn("Failed to write %s (next deploy will upload in full): %v", artifact.HashFileName, err)
 		}
 	}
 
 	if err := c.Rename(stagingDir, finalDir); err != nil {
-		c.ExecuteCommand("rm -rf -- " + ssh.ShellQuote(stagingDir))
+		d.cleanRemote(c, "rm -rf -- "+ssh.ShellQuote(stagingDir))
 		return fmt.Errorf("failed to finalize release: %w", err)
 	}
 	return nil
+}
+
+// cleanRemote removes leftovers of an upload. A failure doesn't stop the deploy, but they
+// take disk space (a whole release): say so.
+func (d *Deployer) cleanRemote(c *ssh.Client, cmd string) {
+	if _, err := c.ExecuteCommand(cmd); err != nil {
+		d.log.Warn("Temporary files left on the server, remove them by hand (%s): %v", cmd, err)
+	}
 }
 
 // uploadDelta builds stagingDir as a hardlinked copy (cp -al) of the previous release,
@@ -622,7 +637,7 @@ func (d *Deployer) uploadArchive(c *ssh.Client, chunks []string, extractedSize i
 	// Stream the chunks straight into tar: no reassembled copy on disk.
 	d.log.Info("Extracting artifact on server...")
 	chunkGlob := ssh.ShellQuote(remoteArchive) + ".*"
-	defer c.ExecuteCommand("rm -f -- " + chunkGlob)
+	defer d.cleanRemote(c, "rm -f -- "+chunkGlob)
 	// umask 002 keeps the archive's group-write bits (the web server's group writes logs,
 	// cache and the app's first-run config): Debian's pam_umask gives 002 to SSH sessions,
 	// RHEL's non-interactive ones 022, which made the same release read-only there
@@ -1070,7 +1085,6 @@ func (d *Deployer) executePreDeployServer(sshClient *ssh.Client, finalDir string
 	}
 }
 
-// Rollback rolls back to the previous release
 // ReleaseBefore returns the newest release older than current ("" if none): after a
 // rollback, another one goes further back, not forward. Names sort by time.
 func ReleaseBefore(releases []string, current string) string {

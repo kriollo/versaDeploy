@@ -281,8 +281,10 @@ func (u *Updater) performUpdate(url, checksumURL, assetName string) error {
 		// Cross-device rename should not happen now (same dir), but fall back
 		// to a manual copy just in case.
 		if copyErr := copyFile(tmpPath, currentPath); copyErr != nil {
-			_ = os.Rename(oldPath, currentPath) // restore on failure
-			return fmt.Errorf("failed to replace binary: %w", err)
+			if restoreErr := os.Rename(oldPath, currentPath); restoreErr != nil {
+				return fmt.Errorf("failed to replace binary: %w; restoring the previous one also failed (%v): move %s to %s by hand", copyErr, restoreErr, oldPath, currentPath)
+			}
+			return fmt.Errorf("failed to replace binary: %w", copyErr)
 		}
 	}
 
@@ -344,8 +346,11 @@ func copyFile(src, dst string) error {
 	}
 	defer out.Close()
 
-	_, err = io.Copy(out, in)
-	return err
+	if _, err := io.Copy(out, in); err != nil {
+		return err
+	}
+	// a full disk can fail only here: the binary would be cut short
+	return out.Close()
 }
 
 func (u *Updater) restart() error {
@@ -369,10 +374,7 @@ func (u *Updater) restart() error {
 
 	cmdPath := ""
 	for _, c := range candidates {
-		candidate := c
-		if strings.HasSuffix(candidate, ".old") {
-			candidate = strings.TrimSuffix(candidate, ".old")
-		}
+		candidate := strings.TrimSuffix(c, ".old")
 		if _, err := os.Stat(candidate); err == nil {
 			cmdPath = candidate
 			break

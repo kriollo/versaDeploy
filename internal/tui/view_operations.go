@@ -27,7 +27,7 @@ func (lc *logCapture) Write(p []byte) (int, error) {
 }
 
 type msgDeployLogLine struct{ line string }
-type msgDeployDone struct{ err error }
+type msgDeployDone struct{}
 type msgRollbackDone struct {
 	err  error
 	warn string // rollback done, but something after it failed
@@ -55,7 +55,6 @@ type operationsModel struct {
 	logFilePath    string
 	editingLogFile bool
 	logFileInput   textinput.Model
-	debugMode      bool
 
 	// cursor navigates deploy options (0..5: 0-4 are bool flags, 5 is log file path)
 	cursor int
@@ -494,11 +493,14 @@ func doRollback(client *versassh.Client, remotePath, targetRelease string, env *
 // symlink switch (PHP-FPM caches the old target of current, and long-running services
 // keep running the old binary); failures here don't undo the rollback.
 func rollbackDone(client *versassh.Client, err error, env *config.Environment, remotePath, release string) msgRollbackDone {
-	deployer.RecordRollback(client, remotePath, release, err) // best effort: the rollback is what matters
+	histErr := deployer.RecordRollback(client, remotePath, release, err)
 	if err != nil {
 		return msgRollbackDone{err: err}
 	}
 	var failed []string
+	if histErr != nil {
+		failed = append(failed, "saving it to the deploy history")
+	}
 	for _, cmd := range env.ServicesReload {
 		if _, err := client.ExecuteCommandWithTimeout(cmd, 30*time.Second); err != nil {
 			failed = append(failed, cmd)
@@ -536,17 +538,6 @@ func doRollbackToPrevious(client *versassh.Client, remotePath string, env *confi
 
 		relTarget := filepath.ToSlash(filepath.Join("releases", previous))
 		return rollbackDone(client, client.CreateSymlink(relTarget, currentSymlink), env, remotePath, previous)
-	}
-}
-
-func sortReleases(releases []string) {
-	// Simple descending string sort — works because format is YYYYMMDD-HHMMSS
-	for i := 0; i < len(releases)-1; i++ {
-		for j := i + 1; j < len(releases); j++ {
-			if releases[j] > releases[i] {
-				releases[i], releases[j] = releases[j], releases[i]
-			}
-		}
 	}
 }
 

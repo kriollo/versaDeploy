@@ -1,8 +1,10 @@
 package deployer
 
 import (
+	"errors"
 	"fmt"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -117,5 +119,14 @@ func TestRecordRollback(t *testing.T) {
 	}
 	if out := strings.Join(FormatHistory(h, 5), "\n"); !strings.Contains(out, "rollback") || !strings.Contains(out, "back to release 20261109-120000") {
 		t.Errorf("history:\n%s", out)
+	}
+}
+
+// uploadRelease deletes the previous release's file list before writing its own and stops
+// if it can't; "there was none" (a full upload) must not count as a failure.
+func TestRemoveMissingRemoteFile(t *testing.T) {
+	c := memSFTP(t)
+	if err := c.Remove("/srv/app/.versa-files"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("err = %v, want os.ErrNotExist", err)
 	}
 }
