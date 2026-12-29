@@ -29,6 +29,7 @@ All notable changes to this project will be documented in this file.
 - **SSL was skipped for domains with an AAAA record**, and nginx didn't listen on IPv6.
 - **SELinux blocked PHP-FPM** from connecting to the database, Redis or an API on RHEL.
 - `versa tune` with `server_wide` failed on MySQL (Debian/Ubuntu).
+- `tuning.php.max_threads: 1` made a pool that PHP-FPM refuses.
 - Database backups on MariaDB/MySQL left out scheduled events.
 - An incremental deploy stops when it can't replace the previous release's file list: continuing could make the next deploy skip changed files.
 - Copies of the release, and the self-update, report a full disk instead of leaving a file cut short. If the self-update can't restore the previous binary, it says where it is.

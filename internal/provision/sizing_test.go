@@ -53,6 +53,12 @@ func TestTuningSplitsAmongProjects(t *testing.T) {
 	if four.FPMChildren >= one.FPMChildren || four.SharedBuffersMB != one.SharedBuffersMB {
 		t.Errorf("4 projects: %d workers (alone %d), shared_buffers %d (alone %d)", four.FPMChildren, one.FPMChildren, four.SharedBuffersMB, one.SharedBuffersMB)
 	}
+	// PHP-FPM refuses to start with more spare workers than children
+	single := config.TuningConfig{Profile: "auto"}
+	single.PHP.MaxThreads = 1
+	if got := ComputeTuning(single, 2, 4096, 1); got.FPMMaxSpare > got.FPMChildren {
+		t.Errorf("max_threads 1: %d spare workers of %d", got.FPMMaxSpare, got.FPMChildren)
+	}
 	byHand := ComputeTuning(config.TuningConfig{Profile: "event", Share: "100%"}, 8, 4096, 4)
 	if byHand.FPMChildren != one.FPMChildren {
 		t.Errorf("an explicit share must win: %d", byHand.FPMChildren)

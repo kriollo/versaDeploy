@@ -42,7 +42,7 @@ func SizeServer(cpus, memMB int) Sizes {
 }
 
 func fpmSpares(children int) (start, minSpare, maxSpare int) {
-	return max(1, children/4), max(1, children/4), max(2, children/2)
+	return max(1, children/4), max(1, children/4), min(children, max(2, children/2))
 }
 
 func sizeDB(cpus, memMB int) DBSizes {
