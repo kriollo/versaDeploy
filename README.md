@@ -40,7 +40,7 @@ versa deploy production
 - **`.env` on the server, never from your machine.** `shared_paths: ['.env']` keeps one per server, created from `.env.example` on the first deploy and edited from the TUI (*Shared* view → `e`).
 - **Hooks, reloads and checks.** Local and remote hooks, service reloads (PHP-FPM, Nginx…), HTTP or command health checks, Slack/Teams/Discord/Telegram or e-mail notifications (only failures and recoveries, if you like, with the log's tail).
 - **Old servers included.** POSIX-only remote commands, and legacy SSH algorithms for OpenSSH &lt; 7 (CentOS 5/6).
-- **Watches the server, if you want.** `versa doctor` finds what to fix (disk, backups, certificates, security), and an optional monitor adds a password-protected dashboard with charts, a vulnerability list, and alerts by e-mail or webhook. If you turn administration on, it also restarts services, installs updates and tools, reboots the server and edits each project's files. See [the monitor](doc/SERVICES.md#11-monitor-alerts-and-versa-doctor).
+- **Watches the server, if you want.** `versa doctor` finds what to fix (disk, backups, certificates, security), and an optional monitor adds a password-protected dashboard at `https://<domain>:9000` (`provision.monitor.port` changes it) with charts, a vulnerability list, and alerts by e-mail or webhook. If you turn administration on, it also restarts services, installs updates and tools, reboots the server and edits each project's files. See [the monitor](doc/SERVICES.md#11-monitor-alerts-and-versa-doctor).
 
   <img src="site/docs/assets/dashboard-overview-en.webp" alt="versaDeploy dashboard: CPU, memory, load, requests, network and disk of a server" width="720">
 

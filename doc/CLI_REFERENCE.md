@@ -368,7 +368,7 @@ versa doctor production --json
 
 ## `versa monitor`
 
-The optional dashboard and alerts on the server (`provision.monitor`, `provision.alerts`). With `provision.monitor.manage: true` the dashboard also manages services, updates, installs, reboots and the projects' files: see [Administration](SERVICES.md#administration).
+The optional dashboard and alerts on the server (`provision.monitor`, `provision.alerts`). It opens at `https://<domain>:9000`, user `admin`; `provision.monitor.port` and `user` change them. With `provision.monitor.manage: true` the dashboard also manages services, updates, installs, reboots and the projects' files: see [Administration](SERVICES.md#administration).
 
 ```bash
 versa provision production --only monitor   # install or update it

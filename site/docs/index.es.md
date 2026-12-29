@@ -56,7 +56,14 @@ versa deploy production
 
 ## El dashboard del servidor { #dashboard }
 
-Es opcional: se instala con una línea en `deploy.yml` y se quita con un comando. Muestra el uso del servidor, qué necesita atención, las vulnerabilidades conocidas de lo que tienes instalado, los respaldos y los certificados, y avisa por correo o webhook cuando algo se satura o se cae.
+Se abre en **`https://tu-dominio:9000`**, con usuario `admin` y la clave que elijas. Es opcional: se instala con unas líneas en `deploy.yml` y se quita con un comando. Muestra el uso del servidor, qué necesita atención, las vulnerabilidades conocidas de lo que tienes instalado, los respaldos y los certificados, y avisa por correo o webhook cuando algo se satura o se cae.
+
+```yaml
+provision:
+  monitor:
+    password: ${MONITOR_PASS}
+    port: 9000          # opcional: 9000 es el valor por defecto
+```
 
 ![Resumen del dashboard con gráficos de CPU, memoria, carga, peticiones, red y disco](assets/dashboard-overview-es.webp)
 
