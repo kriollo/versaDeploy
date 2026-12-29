@@ -399,7 +399,7 @@ The dashboard shows CPU, memory, disk, load, network and web requests (last hour
 
 `monitor.manage: true` adds two sections to the dashboard:
 
-- **Projects**: browse each project's folder, edit text files up to 1 MB, upload (200 MB), download and delete files, and back up its database now. Files are opened **as the owner of `remote_path`**, never as root, and links that leave the project are refused. What you change outside `shared/` lasts until the next deploy.
+- **Projects**: browse each project's folder, edit text files up to 1 MB, upload (200 MB), download and delete files, and back up its database now. Files are opened **as the project's `deploy_user`**, never as root, and links that leave the project are refused. What you change outside `shared/` lasts until the next deploy.
 - **Manage**: start, stop, restart, reload and read the logs of the web server, databases, caches and your apps' services; install security updates or all of them; install Redis, Fail2ban, UFW, automatic updates, swap, Python, Node.js or any package of the server's repositories; reboot; send a test alert.
 
 It asks for the password again and stays open 15 minutes without use (2 hours at most) or until you sign out. Every action is written to **Activity** with the address it came from, and to `journalctl -u versa-monitor`. With alerts on, you get a message when somebody administers from a new address, when the server is rebooted, or after 5 wrong passwords.

@@ -398,7 +398,7 @@ El dashboard muestra CPU, memoria, disco, carga, red y peticiones web (de la úl
 
 `monitor.manage: true` agrega dos secciones al dashboard:
 
-- **Proyectos**: recorre la carpeta de cada proyecto, edita archivos de texto de hasta 1 MB, sube (200 MB), descarga y borra archivos, y respalda su base en el momento. Los archivos se abren **con el dueño de `remote_path`**, nunca como root, y se rechazan los enlaces que salen del proyecto. Lo que cambies fuera de `shared/` dura hasta el próximo deploy.
+- **Proyectos**: recorre la carpeta de cada proyecto, edita archivos de texto de hasta 1 MB, sube (200 MB), descarga y borra archivos, y respalda su base en el momento. Los archivos se abren **con el `deploy_user` del proyecto**, nunca como root, y se rechazan los enlaces que salen del proyecto. Lo que cambies fuera de `shared/` dura hasta el próximo deploy.
 - **Administrar**: inicia, detiene, reinicia, recarga y lee los registros del servidor web, las bases, los cachés y los servicios de tus aplicaciones; instala las actualizaciones de seguridad o todas; instala Redis, Fail2ban, UFW, actualizaciones automáticas, swap, Python, Node.js o cualquier paquete de los repositorios del servidor; reinicia el servidor; envía una alerta de prueba.
 
 Vuelve a pedir la clave y queda abierta 15 minutos sin uso (2 horas como máximo) o hasta que salgas. Cada acción queda en **Actividad** con la dirección de origen, y en `journalctl -u versa-monitor`. Con las alertas activas, recibes un mensaje cuando alguien administra desde una dirección nueva, cuando se reinicia el servidor o tras 5 claves incorrectas.

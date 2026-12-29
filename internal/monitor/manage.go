@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -706,25 +707,42 @@ func urlEscape(s string) string {
 	return b.String()
 }
 
-// runFileOp runs FileOp in a process of the project's owner that can write only there.
+// fileUser is who opens a project's files: its deploy_user. The folder itself may belong
+// to root on servers prepared by hand. Without one
+// (registered by an older build), the folder's owner.
+func fileUser(p provision.MonitorProject, root string) (string, error) {
+	if p.User != "" {
+		if u, err := user.Lookup(p.User); p.User == "root" || err == nil && u.Uid == "0" {
+			return "", &opError{"root_user", p.User}
+		}
+		return p.User, nil
+	}
+	fi, err := os.Stat(root)
+	if err != nil {
+		return "", fileError(err)
+	}
+	uid, ok := ownerOf(fi)
+	if !ok || uid == 0 {
+		return "", &opError{"root_owned", root}
+	}
+	return strconv.Itoa(uid), nil
+}
+
+// runFileOp runs FileOp in a process of the project's user that can write only there.
 func runFileOp(ctx context.Context, p provision.MonitorProject, op, rel, arg string, in io.Reader, out io.Writer) error {
 	root, err := filepath.EvalSymlinks(p.RemotePath)
 	if err != nil {
 		return fileError(err)
 	}
-	fi, err := os.Stat(root)
+	uid, err := fileUser(p, root)
 	if err != nil {
-		return fileError(err)
-	}
-	uid, ok := ownerOf(fi)
-	if !ok || uid == 0 {
-		return &opError{"root_owned", root}
+		return err
 	}
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, "systemd-run", "--quiet", "--pipe", "--wait", "--collect", "--uid="+strconv.Itoa(uid),
+	cmd := exec.CommandContext(ctx, "systemd-run", "--quiet", "--pipe", "--wait", "--collect", "--uid="+uid,
 		"-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict", "-p", "ReadWritePaths="+root, "-p", "PrivateTmp=yes", "-p", "PrivateDevices=yes", "-p", "UMask=0002",
 		"-p", "MemoryMax=256M", "-p", "RuntimeMaxSec=600", self, "agent", "file", "--", op, root, rel, arg)
 	var stderr bytes.Buffer

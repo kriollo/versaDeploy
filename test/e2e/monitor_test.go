@@ -252,7 +252,7 @@ systemd-run -q --unit=hook $(command -v python3 || echo /usr/libexec/platform-py
 					t.Errorf("%s %s: %s\n%s", path, body, j.State, j.Log)
 				}
 			}
-			root(`cd /var/www/mon && mkdir -p shared && echo A=1 > shared/.env && chown -R deploy shared && chmod 640 shared/.env && echo x > shared/root-only && chmod 600 shared/root-only && ln -sfn /etc shared/out`)
+			root(`cd /var/www/mon && mkdir -p shared && echo A=1 > shared/.env && chown -R deploy shared && chmod 640 shared/.env && echo x > shared/root-only && chmod 600 shared/root-only && ln -sfn /etc shared/out && chown root:root .`)
 			must(403, "locked", "POST", "service", `{"unit":"nginx","action":"restart"}`)
 			must(200, "ok", "POST", "unlock", `{"password":"correct horse battery"}`)
 			pid := root("systemctl show -p MainPID nginx")

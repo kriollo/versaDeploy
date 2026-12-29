@@ -41,7 +41,7 @@ var agentServeCmd = &cobra.Command{
 	},
 }
 
-// agentFileCmd runs as a project's owner, started by the collector.
+// agentFileCmd runs as a project's user, started by the collector.
 var agentFileCmd = &cobra.Command{
 	Use: "file OP ROOT PATH ARG", Short: "One operation of the dashboard's file browser", Args: cobra.ExactArgs(4),
 	Run: func(_ *cobra.Command, a []string) {

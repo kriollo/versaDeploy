@@ -43,6 +43,7 @@ type MonitorSettings struct {
 type MonitorProject struct {
 	Name       string              `json:"name"`
 	RemotePath string              `json:"remote_path"`
+	User       string              `json:"user,omitempty"` // deploy_user: the dashboard opens the files as this user
 	WebhookURL string              `json:"webhook_url,omitempty"`
 	ChatID     string              `json:"chat_id,omitempty"`
 	Email      *config.EmailConfig `json:"email,omitempty"`
@@ -123,7 +124,7 @@ func (v Vars) monitorFiles() (Bundle, error) {
 			cfg.CertDir = v.CertDir()
 		}
 	}
-	p := MonitorProject{Name: v.Project, RemotePath: v.RemotePath}
+	p := MonitorProject{Name: v.Project, RemotePath: v.RemotePath, User: v.DeployUser}
 	if v.Alerts {
 		p.WebhookURL, p.ChatID, p.Email = v.Notifications.WebhookURL, v.Notifications.ChatID, v.Notifications.Email
 	}

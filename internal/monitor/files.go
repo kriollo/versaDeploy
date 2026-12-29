@@ -50,7 +50,7 @@ func (e *opError) Error() string {
 }
 
 // FileOp runs one operation of the project browser on rel, inside root. The collector runs
-// it as the project's owner (`versa agent file`), never as root: what that user can't
+// it as the project's deploy_user (`versa agent file`), never as root: what that user can't
 // touch over SSH, the dashboard can't either.
 func FileOp(op, root, rel, arg string, in io.Reader, out io.Writer) error {
 	root, err := filepath.EvalSymlinks(root)
@@ -175,7 +175,7 @@ func readText(file string) ([]byte, error) {
 	case fi.Size() > maxEdit:
 		return nil, &opError{code: "too_large"}
 	}
-	data, err := os.ReadFile(file) //nolint:gosec // checked by FileOp, as the project's owner
+	data, err := os.ReadFile(file) //nolint:gosec // checked by FileOp, as the project's user
 	if err != nil {
 		return nil, fileError(err)
 	}

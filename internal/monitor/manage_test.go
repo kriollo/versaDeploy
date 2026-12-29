@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -367,5 +368,23 @@ func TestSignOutLocksAndRebootBlocksJobs(t *testing.T) {
 	defer x.m.mu.Unlock()
 	if len(x.m.tokens) != 0 {
 		t.Error("signing out left the administration open")
+	}
+}
+
+func TestFileUser(t *testing.T) {
+	dir := t.TempDir()
+	for name, want := range map[string]string{"versadeploy": "versadeploy", "": strconv.Itoa(os.Getuid())} {
+		if got, err := fileUser(provision.MonitorProject{User: name}, dir); got != want || err != nil {
+			t.Errorf("%q: %q %v", name, got, err)
+		}
+	}
+	// the user decides, whoever owns the folder
+	if got, err := fileUser(provision.MonitorProject{User: "versadeploy"}, "/"); got != "versadeploy" || err != nil {
+		t.Errorf("%q %v", got, err)
+	}
+	for _, name := range []string{"root", ""} {
+		if got, err := fileUser(provision.MonitorProject{User: name}, "/"); err == nil {
+			t.Errorf("%q opens files as %q", name, got)
+		}
 	}
 }
