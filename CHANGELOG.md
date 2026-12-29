@@ -4,6 +4,43 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-29
+
+### Added
+
+- **New servers are sized for their hardware**: PHP-FPM's pool, OPcache, PostgreSQL, MariaDB, Redis, Dragonfly, nginx and Apache get their limits from the server's CPU and RAM when versa installs them, instead of fixed values (`shared_buffers` was always 256 MB, PHP-FPM kept 5 workers on Debian and 50 on RHEL). A service that was already installed keeps its config. See [the table](doc/SERVICES.md#52-sizes-of-a-new-server).
+- **`versa tune` counts the server's projects**: without `tuning.share` they split the RAM for PHP evenly, and the database is sized for the whole server. With `server_wide` it also sets `work_mem`, SSD planner costs and `max_connections` (only raised), and it warns when the PHP workers can use up the database's connections.
+- **gunicorn workers sized on the server** when `web_workers` isn't set (they were always 2 or 4). `WEB_CONCURRENCY` wins.
+- **`deploy.schema.json`**: JSON Schema for `deploy.yml`, so editors with a YAML language server autocomplete keys and flag typos or wrong types. `versa init` writes the `yaml-language-server` hint, and a test keeps the schema in sync with the Go structs.
+- **`install.ps1`**: one-line Windows installer (`irm https://raw.githubusercontent.com/kriollo/versaDeploy/main/install.ps1 | iex`): x64 and ARM64, sha256-verified, installs in `%LOCALAPPDATA%\Programs\versa` and adds it to the user PATH.
+- **CI**: golangci-lint and govulncheck jobs, macOS in the test matrix, and the race detector on Linux.
+
+### Changed
+
+- A tuned PHP-FPM pool gets twice as many workers as before for the same profile, within its share of the RAM.
+- Node services proposed by the Services view run with `NODE_ENV=production`.
+- PHP's command line (hooks, cron) keeps no memory limit on Debian/Ubuntu; the 256 MB limit is for requests.
+- Release binaries are built with Go 1.26.12, which fixes 27 known vulnerabilities of the standard library.
+
+### Fixed
+
+- **Apache dropped the `Authorization` header**, so APIs with Bearer tokens on PHP-FPM always got an anonymous request.
+- **Certificates on RHEL/Rocky/Alma never renewed**: certbot's timer comes disabled there. On every distro the web server now reloads after a renewal.
+- **SSL was skipped for domains with an AAAA record**, and nginx didn't listen on IPv6.
+- **SELinux blocked PHP-FPM** from connecting to the database, Redis or an API on RHEL.
+- `versa tune` with `server_wide` failed on MySQL (Debian/Ubuntu).
+- Database backups on MariaDB/MySQL left out scheduled events.
+- An incremental deploy stops when it can't replace the previous release's file list: continuing could make the next deploy skip changed files.
+- Copies of the release, and the self-update, report a full disk instead of leaving a file cut short. If the self-update can't restore the previous binary, it says where it is.
+- Leftover uploads, a lock that couldn't be freed after Ctrl+C and a rollback missing from the history are now reported.
+- nginx accepts the `QUERY` method, like Apache.
+
+## [1.23.0] - 2026-12-15
+
+### Changed
+
+- Go dependencies updated.
+
 ## [1.22.1] - 2026-12-15
 
 ### Fixed
