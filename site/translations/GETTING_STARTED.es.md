@@ -9,6 +9,7 @@ De cero a tu primer deploy, paso a paso. El ejemplo despliega una app PHP (Larav
 5. [Primer deploy](#5-first-deploy)
 6. [El día a día](#6-everyday-use)
 7. [Apps Go o Python: correrlas como servicio](#7-go-or-python-apps-run-them-as-a-service)
+8. [El dashboard del servidor (opcional)](#8-the-server-dashboard-optional)
 
 ---
 
@@ -251,6 +252,24 @@ versa service production logs       # seguir su salida
 ```
 
 Pon un reverse proxy (Nginx) delante del puerto si el servicio debe ser accesible desde afuera. Todas las opciones: [Services](DEPLOY.md#services-services).
+
+## 8. El dashboard del servidor (opcional) { #8-the-server-dashboard-optional }
+
+Necesita acceso root por SSH (`provision.ssh`).
+
+```yaml
+provision:
+  monitor:
+    password: ${MONITOR_PASS}   # 12 caracteres o más
+    port: 9000                  # opcional: 9000 es el valor por defecto
+```
+
+```bash
+MONITOR_PASS=… versa provision production --only monitor
+versa monitor production   # muestra la dirección y el estado
+```
+
+Se abre en **`https://tu-dominio:9000`** (puerto **9000**), con el usuario `admin` y tu clave. Versa abre ese puerto en el firewall del servidor; si tu proveedor tiene otro firewall, ábrelo ahí también. Más detalles: [Monitor](SERVICES.md#11-monitor-alerts-and-versa-doctor).
 
 ### Siguientes pasos { #next-steps }
 

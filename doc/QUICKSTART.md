@@ -72,6 +72,7 @@ versa service production                     # status of the Go/Python services
 versa service production restart
 versa service production logs --name api
 versa deploy production --log-file deploy.log
+versa monitor production                    # dashboard address: https://your-domain:9000
 ```
 
 All commands and flags: [CLI Reference](CLI_REFERENCE.md). All config options: [Configuration Reference](DEPLOY.md).

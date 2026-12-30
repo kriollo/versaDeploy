@@ -98,6 +98,22 @@ versa deploy production --force
 
 Now the migrations and caches run, and the health check confirms the app answers. Done!
 
+## 8. The server dashboard (optional)
+
+```yaml
+provision:
+  monitor:
+    password: ${MONITOR_PASS}   # 12 characters or more
+    port: 9000                  # optional: 9000 is the default
+```
+
+```bash
+MONITOR_PASS=… versa provision production --only monitor
+versa monitor production   # shows the address and the state
+```
+
+It opens at **`https://your-domain:9000`** (port **9000**), with the user `admin` and your password. Versa opens that port in the server's firewall; if your provider has its own firewall, open it there too. More: [Monitor](reference/SERVICES.md#11-monitor-alerts-and-versa-doctor).
+
 ## From now on
 
 ```bash

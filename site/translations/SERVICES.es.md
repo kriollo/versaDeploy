@@ -385,6 +385,8 @@ versa monitor production            # dirección, estado y certificado
 versa monitor production --remove   # lo desinstala con su historial
 ```
 
+Se abre en **`https://tu-dominio:9000`** (puerto **9000**), con el usuario `admin` y tu clave. Versa abre ese puerto en el firewall del servidor; si tu proveedor tiene otro firewall, ábrelo ahí también. Se cambian con `monitor.port` y `monitor.user`; vuelve a ejecutar `versa provision production --only monitor` para aplicarlo.
+
 El dashboard muestra CPU, memoria, disco, carga, red y peticiones web (de la última hora a 30 días), qué necesita atención, vulnerabilidades conocidas, proyectos con su último deploy y respaldo, servicios, bases de datos, discos, procesos, puertos abiertos, certificados y versiones.
 
 - **Alertas**: un problema crítico se envía una vez, y otra cuando se resuelve. Un servicio debe llevar 3 minutos caído, así el reinicio de un deploy no cuenta. `alerts` funciona sin el dashboard, y entonces no se abre ningún puerto.

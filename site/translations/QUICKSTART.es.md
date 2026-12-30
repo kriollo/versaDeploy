@@ -72,6 +72,7 @@ versa service production                     # estado de los services (Go/Python
 versa service production restart
 versa service production logs --name api
 versa deploy production --log-file deploy.log
+versa monitor production                    # dirección del dashboard: https://tu-dominio:9000
 ```
 
 Todos los comandos y opciones: [Comandos (CLI y TUI)](CLI_REFERENCE.md). Todas las opciones de configuración: [Configuración](DEPLOY.md).
